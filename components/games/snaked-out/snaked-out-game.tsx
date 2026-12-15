@@ -15,6 +15,7 @@ import Image from "next/image"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Play, Volume2, VolumeX } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { GameStage, useGameStage } from "../game-stage"
 import { CHARACTERS, ROLE_RULES } from "./characters"
 import {
     COLS,
@@ -362,15 +363,32 @@ export function SnakedOutGame() {
         )
     }, [])
 
+    // Full screen on phones while playing. Leaving it pauses the game, so the
+    // snake is not left running behind the page. ("ready" is the moment
+    // before the snake moves; it pauses too.)
+    const stage = useGameStage({
+        onLeave: () => {
+            const s = stateRef.current
+            if (s.phase === "playing" || s.phase === "ready") {
+                s.phase = "paused"
+                syncHud()
+            }
+        },
+    })
+    const enterStage = stage.enter
+
     const begin = React.useCallback(() => {
         stateRef.current = start(stateRef.current)
         syncHud()
-    }, [syncHud])
+        enterStage()
+    }, [syncHud, enterStage])
 
     const pause = React.useCallback(() => {
+        const resuming = stateRef.current.phase === "paused"
         togglePause(stateRef.current)
         syncHud()
-    }, [syncHud])
+        if (resuming) enterStage()
+    }, [syncHud, enterStage])
 
     const steer = React.useCallback(
         (dir: Dir) => {
@@ -516,18 +534,26 @@ export function SnakedOutGame() {
 
     const active = hud.phase !== "title" && hud.phase !== "gameover"
 
+    const immersive = stage.immersive
+
     return (
-        <div className="mx-auto grid max-w-5xl gap-6 font-[family-name:var(--font-arcade)] lg:grid-cols-[260px_1fr]">
-            <aside className="hidden flex-col gap-4 lg:flex">
+        <GameStage stage={stage} title="Kane's Snaked Out" background="radial-gradient(ellipse at top, #2a0f33 0%, #050505 65%)">
+        <div className={cn("mx-auto grid max-w-5xl gap-6 font-[family-name:var(--font-arcade)]", !immersive && "lg:grid-cols-[260px_1fr]")}>
+            <aside className={cn("hidden flex-col gap-4", !immersive && "lg:flex")}>
                 <Image src="/games/snaked-out/logo.png" alt="Kane's Snaked Out" width={352} height={330} className="rounded-lg" priority />
                 <div className="font-sans">
                     <Legend />
                 </div>
             </aside>
 
-            <div className="mx-auto w-full max-w-[560px]">
-                {/* Top bar */}
-                <div className="mb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div
+                className="mx-auto w-full max-w-[560px]"
+                // Full screen: the field shrinks to leave room for the bars and
+                // the d-pad, so nothing is cut off and nothing needs scrolling.
+                style={immersive ? { maxWidth: "min(560px, calc((100dvh - 330px) * 17 / 19 + 8px))" } : undefined}
+            >
+                {/* Top bar (hidden full screen: the bottom bar has the score) */}
+                <div className={cn("mb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2", immersive && "hidden")}>
                     <NeonBox className="text-center">
                         <div className="text-[10px] text-amber-400 sm:text-xs">1UP</div>
                         <div className="text-xs text-zinc-100 sm:text-sm">{pad(hud.score)}</div>
@@ -634,6 +660,7 @@ export function SnakedOutGame() {
                 </div>
             </div>
         </div>
+        </GameStage>
     )
 }
 

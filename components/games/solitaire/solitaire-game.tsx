@@ -18,7 +18,10 @@
 import * as React from "react"
 import Image from "next/image"
 
+import { Maximize2 } from "lucide-react"
+
 import { cn } from "@/lib/utils"
+import { GameStage, useGameStage } from "../game-stage"
 import {
     autoTarget,
     canFinish,
@@ -176,6 +179,11 @@ export function SolitaireGame() {
     const won = state ? isWon(state) : false
     const started = !!state && state.moves > 0
 
+    // Full screen on phones from the first move (or the Full screen button).
+    // There is nothing to pause: the clock keeps the time either way.
+    const stage = useGameStage()
+    const enterStage = stage.enter
+
     const startGame = React.useCallback((seed: number, count: 1 | 3) => {
         setState(deal(seed, count))
         setHistory([])
@@ -212,8 +220,9 @@ export function SolitaireGame() {
         setHistory((h) => [...h.slice(-199), current])
         setState(next)
         setHint(null)
+        enterStage()
         return true
-    }, [])
+    }, [enterStage])
 
     const undo = React.useCallback(() => {
         setHistory((h) => {
@@ -368,6 +377,7 @@ export function SolitaireGame() {
     const wastePile: Pile = { kind: "waste" }
 
     return (
+        <GameStage stage={stage} title="Kane's Solitaire" background="radial-gradient(ellipse at top, #1d2240 0%, #050505 65%)" scroll>
         <div className="mx-auto max-w-5xl" style={{ ["--cw" as string]: `${cw}px` }}>
             {/* Stats */}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -376,6 +386,18 @@ export function SolitaireGame() {
                     <span>Moves {state.moves}</span>
                     <span>Time {formatTime(seconds)}</span>
                 </div>
+                <div className="flex items-center gap-2">
+                {!stage.immersive && (
+                    <button
+                        type="button"
+                        onClick={enterStage}
+                        aria-label="Play full screen"
+                        className="hidden items-center gap-1 rounded border border-amber-700 bg-[#2a1a10] px-2 py-1 text-amber-100 pointer-coarse:flex max-md:flex"
+                    >
+                        <Maximize2 className="size-4" aria-hidden="true" />
+                        Full screen
+                    </button>
+                )}
                 <label className="flex items-center gap-2 text-amber-100/80">
                     <span>Draw</span>
                     <select
@@ -391,6 +413,7 @@ export function SolitaireGame() {
                         <option value={3}>3 cards</option>
                     </select>
                 </label>
+                </div>
             </div>
 
             <div
@@ -507,6 +530,7 @@ export function SolitaireGame() {
                 </div>
             )}
         </div>
+        </GameStage>
     )
 }
 
