@@ -1,0 +1,37 @@
+import type { Metadata } from "next"
+import { Suspense } from "react"
+
+import { InsightsNav } from "@/components/admin/insights/insights-nav"
+import { SampleBanner } from "@/components/admin/insights/kit"
+import { USING_SAMPLE_DATA } from "@/lib/insights"
+
+export const metadata: Metadata = {
+    title: "Insights | Kane's Komets Admin",
+}
+
+/**
+ * Insights: what visitors and customers do on the site, for KD.
+ *
+ * Admin-only. Employees never reach it: /admin/insights is not in
+ * EMPLOYEE_ADMIN_PREFIXES (lib/roles.ts), so the middleware redirects them and
+ * the sidebar hides the link. Whether employees should see any of it is an
+ * open question for KD.
+ */
+export default function InsightsLayout({ children }: { children: React.ReactNode }) {
+    return (
+        <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
+            <header>
+                <h1 className="font-display text-4xl tracking-wide text-foreground">Insights</h1>
+                <p className="text-sm text-muted-foreground">
+                    How people find the store, what they look at, what they buy, and what they read and play.
+                </p>
+            </header>
+            {USING_SAMPLE_DATA && <SampleBanner />}
+            {/* useSearchParams in the nav needs a Suspense boundary. */}
+            <Suspense fallback={<div className="h-10 border-b border-border" />}>
+                <InsightsNav />
+            </Suspense>
+            {children}
+        </div>
+    )
+}

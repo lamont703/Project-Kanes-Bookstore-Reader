@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Home, BookOpen, Users, Calendar, MessageSquare, X, Star, ShoppingBag, Shirt, FileText } from "lucide-react"
+import { Home, BookOpen, Users, Calendar, MessageSquare, X, Star, ShoppingBag, Shirt, FileText, BarChart3 } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
@@ -20,6 +20,8 @@ export function AdminSidebar({ onClose, role = "admin" }: AdminSidebarProps) {
 
   const allNavItems = [
     { href: "/admin", icon: Home, label: "Dashboard" },
+    // Admin-only: not in EMPLOYEE_ADMIN_PREFIXES, so the filter below hides it from employees.
+    { href: "/admin/insights", icon: BarChart3, label: "Insights" },
     { href: "/admin/books", icon: BookOpen, label: "Catalog" },
     // Merchandise has its own list and form: books and merch share the `books`
     // table but not their shape, so /admin/books filters to product_type='book'
