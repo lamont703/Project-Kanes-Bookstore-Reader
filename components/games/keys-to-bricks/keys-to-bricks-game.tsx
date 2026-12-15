@@ -14,6 +14,7 @@ import Image from "next/image"
 import { ArrowDown, ArrowLeft, ArrowRight, ChevronsDown, Pause, Play, RotateCw, Volume2, VolumeX } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { GameStage, useGameStage } from "../game-stage"
 import {
     HEIGHT,
     PIECES,
@@ -195,10 +196,26 @@ export function KeysToBricksGame() {
         [sync],
     )
 
+    // Full screen on phones while playing; leaving it pauses the game.
+    const stage = useGameStage({
+        onLeave: () => {
+            if (stateRef.current.phase === "playing") act(togglePause)
+        },
+    })
+    const enterStage = stage.enter
+
     const begin = React.useCallback(() => {
         stateRef.current = start(stateRef.current)
         sync()
-    }, [sync])
+        enterStage()
+    }, [sync, enterStage])
+
+    /** The Pause / Resume buttons. Resuming goes back to full screen. */
+    const togglePlay = () => {
+        const resuming = stateRef.current.phase === "paused"
+        act(togglePause)
+        if (resuming) enterStage()
+    }
 
     // ---- the loop
     React.useEffect(() => {
@@ -211,7 +228,10 @@ export function KeysToBricksGame() {
 
         const resize = () => {
             const dpr = window.devicePixelRatio || 1
-            cell = Math.max(12, Math.floor(Math.min(field.clientWidth / WIDTH, field.clientHeight / HEIGHT)))
+            // The space less the gold frame (4px border each side). Whole-pixel
+            // cells, and the frame hugs the canvas, so the bottom row always sits
+            // on the frame instead of above a leftover strip.
+            cell = Math.max(12, Math.floor(Math.min((field.clientWidth - 8) / WIDTH, (field.clientHeight - 8) / HEIGHT)))
             const w = cell * WIDTH
             const h = cell * HEIGHT
             canvas.style.width = `${w}px`
@@ -374,7 +394,10 @@ export function KeysToBricksGame() {
 
     const active = hud.phase === "playing" || hud.phase === "paused"
 
+    const immersive = stage.immersive
+
     return (
+        <GameStage stage={stage} title="Kane's Keys to Bricks" background="radial-gradient(ellipse at top, #2b2108 0%, #050505 65%)">
         <div className="mx-auto max-w-3xl">
             <div className="rounded-2xl border-2 border-[#d4a537]/70 p-3 shadow-[0_0_30px_rgba(212,165,55,0.25)] sm:p-5" style={BRICK_WALL}>
                 {/* Phones: one compact bar above the field. Side columns would
@@ -412,8 +435,16 @@ export function KeysToBricksGame() {
                         ref={fieldRef}
                         // On a phone the field is sized by the screen's height too, so
                         // it and the touch controls fit without scrolling mid-game.
-                        className="relative mx-auto aspect-[1/2] w-full max-w-[min(340px,calc((100svh-300px)/2))] overflow-hidden sm:max-w-[min(340px,calc((100svh-240px)/2))] rounded-md border-4 border-[#d4a537] bg-black/85 shadow-[0_0_20px_rgba(212,165,55,0.45),inset_0_0_30px_rgba(0,0,0,0.9)]"
+                        className={cn(
+                            "mx-auto flex aspect-[1/2] w-full items-start justify-center",
+                            // Full screen there is no site header above, so the field can be taller.
+                            immersive
+                                ? "max-w-[min(340px,calc((100dvh-290px)/2))] sm:max-w-[min(340px,calc((100dvh-190px)/2))]"
+                                : "max-w-[min(340px,calc((100svh-300px)/2))] sm:max-w-[min(340px,calc((100svh-240px)/2))]",
+                        )}
                     >
+                    {/* The frame is exactly the canvas plus its border. */}
+                    <div className="relative overflow-hidden rounded-md border-4 border-[#d4a537] bg-black/85 shadow-[0_0_20px_rgba(212,165,55,0.45),inset_0_0_30px_rgba(0,0,0,0.9)]">
                         <canvas ref={canvasRef} className="block" aria-label="Keys to Bricks playing field" />
 
                         {hud.phase === "title" && (
@@ -430,7 +461,7 @@ export function KeysToBricksGame() {
                         {hud.phase === "paused" && (
                             <Overlay>
                                 <p className="text-2xl font-bold uppercase tracking-widest text-[#e9c46a]">Paused</p>
-                                <GoldButton onClick={() => act(togglePause)}>Resume</GoldButton>
+                                <GoldButton onClick={togglePlay}>Resume</GoldButton>
                             </Overlay>
                         )}
                         {hud.phase === "gameover" && (
@@ -444,6 +475,7 @@ export function KeysToBricksGame() {
                             </Overlay>
                         )}
                     </div>
+                    </div>
 
                     {/* Right: next three */}
                     <div className="hidden flex-col gap-2 sm:flex sm:gap-3">
@@ -455,7 +487,7 @@ export function KeysToBricksGame() {
                             )}
                         </GoldPanel>
                         <div className="flex justify-center gap-2">
-                            <IconButton label={active && hud.phase === "playing" ? "Pause" : "Play"} onClick={active ? () => act(togglePause) : begin}>
+                            <IconButton label={active && hud.phase === "playing" ? "Pause" : "Play"} onClick={active ? togglePlay : begin}>
                                 {hud.phase === "playing" ? <Pause className="size-4" /> : <Play className="size-4" />}
                             </IconButton>
                             <IconButton label={muted ? "Sound on" : "Sound off"} onClick={toggleMute}>
@@ -466,7 +498,7 @@ export function KeysToBricksGame() {
                 </div>
 
                 <div className="mt-3 flex justify-center gap-2 sm:hidden">
-                    <IconButton label={hud.phase === "playing" ? "Pause" : "Play"} onClick={active ? () => act(togglePause) : begin}>
+                    <IconButton label={hud.phase === "playing" ? "Pause" : "Play"} onClick={active ? togglePlay : begin}>
                         {hud.phase === "playing" ? <Pause className="size-4" /> : <Play className="size-4" />}
                     </IconButton>
                     <IconButton label={muted ? "Sound on" : "Sound off"} onClick={toggleMute}>
@@ -497,6 +529,7 @@ export function KeysToBricksGame() {
                 </div>
             </div>
         </div>
+        </GameStage>
     )
 }
 
