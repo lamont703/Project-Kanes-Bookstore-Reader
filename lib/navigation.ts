@@ -45,6 +45,8 @@ export const PRIMARY_NAV: NavItem[] = [
     { label: "Book Club", app: "/book-club" },
     { label: "Characters", marketing: "/characters", app: "/characters" },
     { label: "More Funk", marketing: "/morefunk", app: "/morefunk" },
+    // Public, like Characters: the arcade is a reason to visit, not a member perk.
+    { label: "Games", marketing: "/games", app: "/games" },
 ]
 
 /** Account menu. Every entry is owned by the app host. */
@@ -63,6 +65,7 @@ export const FOOTER_NAV = {
         { label: "Home", marketing: "/", app: "/" },
         { label: "About", marketing: "/about", app: "/about" },
         { label: "Characters", marketing: "/characters", app: "/characters" },
+        { label: "Games", marketing: "/games", app: "/games" },
         { label: "Contact", marketing: "/contact", app: "/contact" },
         { label: "Privacy Policy", marketing: "/privacy-policy", app: "/privacy-policy" },
     ] as NavItem[],
