@@ -1,11 +1,12 @@
 /**
  * Kane's Keys to Bricks — falling-block rules, with no drawing and no DOM.
  *
- * The 12 pieces are exactly as drawn in the client's design sheet
- * (design/games/block-puzzle/IMG_0358.png), including three that look like
- * slips and are waiting on the client: the H-block is drawn identical to the
- * U-block, the P-block has three squares, and the W-block's three squares meet
- * only at their corners. Change a shape in PIECES and nothing else moves.
+ * The 12 pieces follow the client's design sheet
+ * (design/games/block-puzzle/IMG_0358.png), with KD's corrections of December
+ * 2026: the H-block is seven squares forming an H, the P-block five squares
+ * forming a P, and the W-block five squares forming a staircase. Every square
+ * in a piece meets its neighbour along an edge. Change a shape in PIECES and
+ * nothing else moves.
  *
  * Time comes in from outside through `tick(state, ms)`, so the rules can be
  * stepped deterministically by a test as easily as by the animation loop.
@@ -35,9 +36,9 @@ export const PIECES: Record<PieceName, Shape> = {
     J: { size: 3, cells: [[2, 0], [0, 1], [1, 1], [2, 1]] },
     C: { size: 3, cells: [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]] },
     U: { size: 3, cells: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]] },
-    P: { size: 2, cells: [[0, 0], [1, 0], [0, 1]] },
-    H: { size: 3, cells: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]] },
-    W: { size: 3, cells: [[0, 0], [2, 0], [1, 1]] },
+    P: { size: 3, cells: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]] },
+    H: { size: 3, cells: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [2, 2]] },
+    W: { size: 3, cells: [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2]] },
 }
 export const PIECE_NAMES = Object.keys(PIECES) as PieceName[]
 
