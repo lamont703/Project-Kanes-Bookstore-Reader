@@ -1,6 +1,6 @@
 import { ChartCard, DataTable } from "@/components/admin/insights/chart-card"
 import { MeterList, Panel, Section, StatTile } from "@/components/admin/insights/kit"
-import { getInsights, parseRange } from "@/lib/insights"
+import { getInsights, parsePeriod, type PeriodParams } from "@/lib/insights"
 
 const BOOK_COLUMNS = [
     { key: "book", label: "Book" },
@@ -11,16 +11,15 @@ const BOOK_COLUMNS = [
     { key: "minutesPerReader", label: "Minutes per reader", format: "minutes" as const },
 ]
 
-export default async function InsightsReadingPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-    const range = parseRange((await searchParams).range)
-    const { reading } = await getInsights(range)
-    const period = `${range} days`
+export default async function InsightsReadingPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
+    const period = parsePeriod(await searchParams)
+    const { reading } = await getInsights(period)
 
     return (
         <div className="space-y-8">
             <div className="grid gap-4 sm:grid-cols-2">
-                <StatTile label="Readers" kpi={reading.readers} periodLabel={period} hint="Members who opened a book in the reader" />
-                <StatTile label="Minutes read" kpi={reading.minutesRead} periodLabel={period} />
+                <StatTile label="Readers" kpi={reading.readers} periodLabel={period.compareLabel} hint="Members who opened a book in the reader" />
+                <StatTile label="Minutes read" kpi={reading.minutesRead} periodLabel={period.compareLabel} />
             </div>
 
             <ChartCard title="How far readers get" description="Average share of each book read" table={{ columns: BOOK_COLUMNS, rows: reading.books }}>
@@ -35,7 +34,8 @@ export default async function InsightsReadingPage({ searchParams }: { searchPara
 
             <Section title="Every book in the reader">
                 <Panel>
-                    <DataTable initialSort="readers" columns={BOOK_COLUMNS} rows={reading.books} />
+                    <DataTable
+                            exportName="Every book in the reader" initialSort="readers" columns={BOOK_COLUMNS} rows={reading.books} />
                 </Panel>
             </Section>
         </div>

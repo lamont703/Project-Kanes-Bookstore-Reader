@@ -1,19 +1,18 @@
 import { ChartCard, DataTable } from "@/components/admin/insights/chart-card"
 import { MultiLineChart } from "@/components/admin/insights/charts"
 import { FigureTile, Panel, Section, StatTile } from "@/components/admin/insights/kit"
-import { formatPercent } from "@/lib/insights/format"
-import { getInsights, parseRange } from "@/lib/insights"
+import { bucketHeading, formatPercent } from "@/lib/insights/format"
+import { getInsights, parsePeriod, type PeriodParams } from "@/lib/insights"
 
-export default async function InsightsGamesPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-    const range = parseRange((await searchParams).range)
-    const { games } = await getInsights(range)
-    const period = `${range} days`
+export default async function InsightsGamesPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
+    const period = parsePeriod(await searchParams)
+    const { games } = await getInsights(period)
 
     return (
         <div className="space-y-8">
             <div className="grid gap-4 sm:grid-cols-3">
-                <StatTile label="Games played" kpi={games.plays} periodLabel={period} />
-                <StatTile label="Players" kpi={games.players} periodLabel={period} />
+                <StatTile label="Games played" kpi={games.plays} periodLabel={period.compareLabel} />
+                <StatTile label="Players" kpi={games.players} periodLabel={period.compareLabel} />
                 <FigureTile
                     label="Players who then shopped"
                     value={formatPercent(games.wentOnToShop, 0)}
@@ -22,9 +21,9 @@ export default async function InsightsGamesPage({ searchParams }: { searchParams
             </div>
 
             <ChartCard
-                title="Games played by day"
+                title={`Games played by ${period.bucketNoun}`}
                 table={{
-                    columns: [{ key: "date", label: "Day", format: "date" }, ...games.gameNames.map((g) => ({ key: g, label: g, format: "number" as const }))],
+                    columns: [{ key: "date", label: bucketHeading(period.bucket), format: "date" }, ...games.gameNames.map((g) => ({ key: g, label: g, format: "number" as const }))],
                     rows: games.daily,
                 }}
             >
@@ -34,6 +33,7 @@ export default async function InsightsGamesPage({ searchParams }: { searchParams
             <Section title="Each game">
                 <Panel>
                     <DataTable
+                            exportName="Each game"
                         initialSort="plays"
                         columns={[
                             { key: "game", label: "Game" },

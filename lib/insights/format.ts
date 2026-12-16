@@ -24,9 +24,23 @@ export function formatTick(n: number, kind: "number" | "currency" = "number"): s
     return n >= 10_000 ? compact.format(n) : int.format(n)
 }
 
+/**
+ * A time-series point's label: "Dec 15" for a day or week, "2 PM" for an hour
+ * (yyyy-mm-ddThh).
+ */
 export function formatDay(iso: string): string {
+    const hour = /T(\d{2})$/.exec(iso)
+    if (hour) {
+        const h = Number(hour[1])
+        return `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`
+    }
     const d = new Date(`${iso}T12:00:00Z`)
     return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+}
+
+/** The column heading for a period's time points. */
+export function bucketHeading(bucket: string): string {
+    return bucket === "hour" ? "Hour" : bucket === "week" ? "Week of" : "Day"
 }
 
 export function formatCell(value: unknown, format: ColumnFormat = "text"): string {

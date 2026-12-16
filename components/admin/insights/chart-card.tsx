@@ -4,16 +4,50 @@
  * A titled card holding a chart, with a Chart / Table switch so every value
  * can be read as text (and by screen readers), and a sortable table used both
  * for that table view and for the reports that are tables to begin with.
+ *
+ * Both can download what they show as CSV (opens in Excel): every row, not
+ * just the ones on screen, with raw numbers rather than formatted text.
  */
 
 import * as React from "react"
-import { ArrowDown, ArrowUp, BarChart3, Table2 } from "lucide-react"
+import { ArrowDown, ArrowUp, BarChart3, Download, Table2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { CSV_BOM, rowsToCsv, slugify } from "@/lib/insights/csv"
 import { formatCell } from "@/lib/insights/format"
 import type { Column, Row } from "@/lib/insights/types"
 
 const NUMERIC = new Set(["number", "currency", "percent", "minutes"])
+
+function downloadCsv(name: string, columns: Column[], rows: Row[]) {
+    const blob = new Blob([CSV_BOM + rowsToCsv(columns, rows)], { type: "text/csv;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `${slugify(name)}-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+}
+
+export function ExportCsvButton({ name, columns, rows, className }: { name: string; columns: Column[]; rows: Row[]; className?: string }) {
+    return (
+        <button
+            type="button"
+            onClick={() => downloadCsv(name, columns, rows)}
+            title={`Download “${name}” as a CSV file (opens in Excel)`}
+            className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground",
+                className,
+            )}
+        >
+            <Download className="size-3.5" aria-hidden="true" />
+            CSV
+            <span className="sr-only">: export {name}</span>
+        </button>
+    )
+}
 
 export function DataTable({
     columns,
@@ -21,9 +55,12 @@ export function DataTable({
     initialSort,
     maxRows,
     caption,
+    exportName,
 }: {
     columns: Column[]
     rows: Row[]
+    /** Name for a CSV button above the table (and its file name). No button without it. */
+    exportName?: string
     /** Column key to sort by at first (descending for numbers). */
     initialSort?: string
     /** Show this many rows, with a "Show all" button for the rest. */
@@ -54,6 +91,11 @@ export function DataTable({
 
     return (
         <div className="overflow-x-auto">
+            {exportName && (
+                <div className="mb-2 flex justify-end">
+                    <ExportCsvButton name={exportName} columns={columns} rows={sorted} />
+                </div>
+            )}
             <table className="w-full min-w-[32rem] border-collapse text-sm">
                 {caption && <caption className="sr-only">{caption}</caption>}
                 <thead>
@@ -140,6 +182,8 @@ export function ChartCard({
                     {description && <p className="text-xs text-muted-foreground">{description}</p>}
                 </div>
                 {table && (
+                    <div className="flex shrink-0 items-center gap-2">
+                    <ExportCsvButton name={title} columns={table.columns} rows={table.rows} />
                     <div className="flex shrink-0 rounded-md border border-border p-0.5" role="group" aria-label="View as">
                         {(["chart", "table"] as const).map((v) => {
                             const Icon = v === "chart" ? BarChart3 : Table2
@@ -159,6 +203,7 @@ export function ChartCard({
                                 </button>
                             )
                         })}
+                    </div>
                     </div>
                 )}
             </div>

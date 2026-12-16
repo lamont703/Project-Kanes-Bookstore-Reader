@@ -80,7 +80,7 @@ export function TrendChart({
     const id = React.useId().replace(/:/g, "")
     const ticks = niceTicks(data.map((d) => Number(d[dataKey]) || 0))
     return (
-        <div style={{ height }} role="img" aria-label={`${name} by day. Switch to Table for the exact numbers.`}>
+        <div style={{ height }} role="img" aria-label={`${name} over time. Switch to Table for the exact numbers.`}>
             <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                     <defs>
@@ -128,7 +128,7 @@ export function MultiLineChart({
     const ticks = niceTicks(data.flatMap((d) => series.map((s) => Number(d[s]) || 0)))
     return (
         <div className="space-y-3">
-            <div style={{ height }} role="img" aria-label={`${series.join(", ")} by day. Switch to Table for the exact numbers.`}>
+            <div style={{ height }} role="img" aria-label={`${series.join(", ")} over time. Switch to Table for the exact numbers.`}>
                 <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
                         <CartesianGrid vertical={false} stroke={GRID} />

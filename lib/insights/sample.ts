@@ -2,7 +2,7 @@
  * Sample Insights data, generated rather than tracked.
  *
  * This lets the whole Insights section be built, reviewed and shown to KD
- * before any analytics tables exist. It is deterministic (seeded per range), so
+ * before any analytics tables exist. It is deterministic (seeded per period), so
  * the numbers hold still between reloads, and internally consistent: orders
  * come from sessions, revenue from orders, funnels only ever narrow, and the
  * previous period is generated the same way as the current one.
@@ -15,19 +15,25 @@
 
 import type {
     BookClubReport,
+    Bucket,
     CustomersReport,
     DailyPoint,
+    DealersReport,
+    EmailReport,
     GamesReport,
     Insights,
+    InventoryReport,
     Kpi,
     OverviewReport,
+    Period,
     ProductsReport,
-    Range,
+    ProfitReport,
     ReadingReport,
     Row,
     SalesReport,
     TrafficReport,
 } from "./types"
+import { STORE_TIME_ZONE, addDays, daysBetween, todayInStore } from "./types"
 
 // ------------------------------------------------------------------ helpers
 
@@ -42,15 +48,14 @@ function rng(seed: number) {
     }
 }
 
+function hash(text: string): number {
+    let h = 2166136261
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+    return h >>> 0
+}
+
 const round = (n: number, dp = 0) => Math.round(n * 10 ** dp) / 10 ** dp
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
-
-function isoDay(daysAgo: number): string {
-    const d = new Date()
-    d.setUTCHours(12, 0, 0, 0)
-    d.setUTCDate(d.getUTCDate() - daysAgo)
-    return d.toISOString().slice(0, 10)
-}
 
 function kpi(current: number[], previous: number[], mode: "sum" | "mean" = "sum"): Kpi {
     const agg = (xs: number[]) => (mode === "sum" ? sum(xs) : sum(xs) / Math.max(1, xs.length))
@@ -59,31 +64,70 @@ function kpi(current: number[], previous: number[], mode: "sum" | "mean" = "sum"
 
 /** Split a whole into parts by weight, as integers that add back up to the whole. */
 function split(total: number, weights: number[]): number[] {
-    const w = sum(weights)
+    const w = sum(weights) || 1
     const parts = weights.map((x) => Math.floor((total * x) / w))
-    parts[0] += total - sum(parts)
+    if (parts.length) parts[0] += total - sum(parts)
     return parts
 }
 
 // -------------------------------------------------------------- the traffic
 
-/** Daily traffic for `days` days ending `offset` days ago. */
-function dailySeries(days: number, offset: number, rand: () => number): DailyPoint[] {
+/** Daily traffic for `days` days starting on `from`. */
+function dailySeries(from: string, days: number, today: string, rand: () => number): DailyPoint[] {
     const out: DailyPoint[] = []
-    for (let i = days - 1; i >= 0; i--) {
-        const daysAgo = i + offset
-        const d = new Date(isoDay(daysAgo))
-        const weekday = d.getUTCDay()
-        // Weekends busier, a gentle upward trend, and noise.
+    for (let i = 0; i < days; i++) {
+        const date = addDays(from, i)
+        const daysAgo = daysBetween(date, today)
+        const weekday = new Date(`${date}T12:00:00Z`).getUTCDay()
+        // Weekends busier, a gentle upward trend (floored, for long custom ranges), and noise.
         const weekend = weekday === 0 || weekday === 6 ? 1.22 : weekday === 5 ? 1.1 : 1
-        const growth = 1 + (120 - daysAgo) * 0.0018
+        const growth = Math.max(0.55, 1 + (120 - daysAgo) * 0.0012)
         const visitors = Math.round(300 * weekend * growth * (0.85 + rand() * 0.3))
         const sessions = Math.round(visitors * (1.18 + rand() * 0.12))
         const orders = Math.max(0, Math.round(sessions * (0.017 + rand() * 0.01)))
         const revenue = round(orders * (21 + rand() * 9), 2)
-        out.push({ date: isoDay(daysAgo), visitors, sessions, orders, revenue })
+        out.push({ date, visitors, sessions, orders, revenue })
     }
     return out
+}
+
+/** Share of a day's traffic in each hour: quiet overnight, busiest in the evening. */
+const HOUR_WEIGHTS = [2, 1.2, 0.8, 0.6, 0.6, 0.9, 1.8, 3, 4, 4.6, 5, 5.4, 5.8, 5.6, 5.2, 5.2, 5.6, 6.2, 7, 7.6, 7.8, 7, 5.4, 3.6]
+
+/**
+ * Regroup a daily series into the period's bucket. One day becomes `hours`
+ * hourly points (the hours elapsed so far, for today); long periods become
+ * weeks, counted back from the last day so the newest week is whole, with any
+ * odd days folded into the first week.
+ */
+function toBuckets(daily: DailyPoint[], bucket: Bucket, hours = 24): DailyPoint[] {
+    if (bucket === "day") return daily
+    if (bucket === "hour") {
+        const d = daily[0]
+        const w = HOUR_WEIGHTS.slice(0, hours)
+        const share = sum(w) / sum(HOUR_WEIGHTS)
+        const visitors = split(Math.round(d.visitors * share), w)
+        const sessions = split(Math.round(d.sessions * share), w)
+        const orders = split(Math.round(d.orders * share), w)
+        const perOrder = d.orders ? d.revenue / d.orders : 0
+        return w.map((_, h) => ({
+            date: `${d.date}T${String(h).padStart(2, "0")}`,
+            visitors: visitors[h],
+            sessions: sessions[h],
+            orders: orders[h],
+            revenue: round(orders[h] * perOrder, 2),
+        }))
+    }
+    const groups: DailyPoint[][] = []
+    for (let end = daily.length; end > 0; end -= 7) groups.unshift(daily.slice(Math.max(0, end - 7), end))
+    if (groups.length > 1 && groups[0].length < 7) groups[1] = [...groups.shift()!, ...groups[0]]
+    return groups.map((g) => ({
+        date: g[0].date,
+        visitors: sum(g.map((p) => p.visitors)),
+        sessions: sum(g.map((p) => p.sessions)),
+        orders: sum(g.map((p) => p.orders)),
+        revenue: round(sum(g.map((p) => p.revenue)), 2),
+    }))
 }
 
 // ---------------------------------------------------------------- reports
@@ -184,6 +228,32 @@ function traffic(cur: DailyPoint[], rand: () => number): TrafficReport {
         ["Dealer code push", "Facebook", 0.02],
     ]
 
+    // [term, share of visits that searched it, results found]. Zero results
+    // is demand the store doesn't meet: books or products it doesn't carry.
+    const searchDefs: [string, number, number][] = [
+        ["kane", 0.031, 6],
+        ["book club", 0.018, 2],
+        ["sci fi", 0.014, 9],
+        ["t shirt", 0.011, 3],
+        ["candle", 0.009, 2],
+        ["somes", 0.007, 3],
+        ["hoodie", 0.006, 0],
+        ["audiobook", 0.004, 0],
+        ["hardcover", 0.003, 0],
+        ["kane action figure", 0.002, 0],
+        ["poster", 0.002, 0],
+    ]
+    const searchRows: Row[] = searchDefs.map(([term, share, results]) => {
+        const searches = Math.round(sessions * share * (0.85 + rand() * 0.3))
+        return {
+            term,
+            searches,
+            results,
+            clicked: results ? round(40 + rand() * 35, 0) : 0,
+            status: results ? "Found" : "Not carried",
+        }
+    })
+
     const landing: [string, number, number, number][] = [
         ["Home", 0.42, 38, 2.4],
         ["A book page", 0.17, 44, 3.1],
@@ -213,6 +283,8 @@ function traffic(cur: DailyPoint[], rand: () => number): TrafficReport {
             bounceRate: bounce,
             conversion: conv,
         })),
+        searches: searchRows,
+        totalSearches: sum(searchRows.map((r) => r.searches as number)),
     }
 }
 
@@ -250,6 +322,24 @@ function sales(cur: DailyPoint[], prev: DailyPoint[], rand: () => number): Sales
             { error: "Other", count: Math.round((submitted - orders) * 0.05) },
         ],
         daily: cur,
+        revenueByLine: split(Math.round(revenue * 100), [38, 22, 24, 16]).map((cents, i) => ({
+            line: ["Physical books", "E-books", "More Funk merchandise", "Book Club memberships"][i],
+            revenue: cents / 100,
+            orders: split(orders, [34, 28, 22, 16])[i],
+            share: round((cents / Math.max(1, revenue * 100)) * 100, 1),
+        })),
+        customerMix: (() => {
+            const firstOrders = Math.round(orders * 0.58)
+            const firstAov = aov * 0.92
+            const firstRevenue = round(firstOrders * firstAov, 2)
+            const repeatOrders = orders - firstOrders
+            const repeatRevenue = round(Math.max(0, revenue - firstRevenue), 2)
+            const repeatCustomers = Math.max(repeatOrders ? 1 : 0, Math.round(repeatOrders / 1.4))
+            return [
+                { group: "First-time customers", customers: firstOrders, orders: firstOrders, revenue: firstRevenue, averageOrder: round(firstRevenue / Math.max(1, firstOrders), 2) },
+                { group: "Returning customers", customers: repeatCustomers, orders: repeatOrders, revenue: repeatRevenue, averageOrder: round(repeatRevenue / Math.max(1, repeatOrders), 2) },
+            ]
+        })(),
     }
 }
 
@@ -287,23 +377,13 @@ function products(cur: DailyPoint[], rand: () => number): ProductsReport {
                 revenue: round(purchases * price, 2),
             }
         }),
-        searches: [
-            ["kane", 0.031, 6],
-            ["book club", 0.018, 2],
-            ["sci fi", 0.014, 9],
-            ["t shirt", 0.011, 3],
-            ["candle", 0.009, 2],
-            ["somes", 0.007, 3],
-            ["audiobook", 0.004, 0],
-        ].map(([term, share, results]) => ({
-            term: term as string,
-            searches: Math.round(sessions * (share as number)),
-            results: results as number,
-        })),
     }
 }
 
-function bookClub(range: Range, cur: DailyPoint[], rand: () => number): BookClubReport {
+/** The Book Club's monthly fee, after the $49.99 joining payment. */
+const MONTHLY_FEE = 3.99
+
+function bookClub(period: Period, cur: DailyPoint[], rand: () => number): BookClubReport {
     const sessions = sum(cur.map((d) => d.sessions))
     const viewed = Math.round(sessions * 0.13)
     const opened = Math.round(viewed * 0.08)
@@ -314,9 +394,12 @@ function bookClub(range: Range, cur: DailyPoint[], rand: () => number): BookClub
     // joins, cancellations and returns, so the three tiles add up to the change.
     const endMembers = 214
     const joins = paid
-    const cancels = Math.round(joins * 0.6)
-    const reactivations = Math.max(1, Math.round(range * 0.05))
-    const trendOf = (total: number) => split(total, Array.from({ length: range }, () => 0.5 + rand()))
+    const reactivations = Math.max(1, Math.round(period.days * 0.05))
+    // Over long periods joins pile up; cap the club's net growth at ~45% of
+    // today's size so the line never starts below zero.
+    const maxNet = Math.round(endMembers * 0.45)
+    const cancels = Math.max(Math.round(joins * 0.6), joins + reactivations - maxNet)
+    const trendOf = (total: number) => split(total, cur.map(() => 0.5 + rand()))
     const joinsByDay = trendOf(joins)
     const cancelsByDay = trendOf(cancels)
     const backByDay = trendOf(reactivations)
@@ -325,14 +408,14 @@ function bookClub(range: Range, cur: DailyPoint[], rand: () => number): BookClub
     const startMembers = m
     const membersDaily = net.map((n, i) => {
         m += n
-        return { date: isoDay(range - 1 - i), members: m }
+        return { date: cur[i].date, members: m }
     })
     return {
         members: { value: endMembers, previous: startMembers, trend: membersDaily.map((d) => d.members) },
         joins: { value: joins, previous: Math.round(joins * 0.86), trend: joinsByDay },
         cancellations: { value: cancels, previous: Math.round(cancels * 1.15), trend: cancelsByDay },
         reactivations: { value: reactivations, previous: Math.max(1, reactivations - 1), trend: backByDay },
-        failedPayments: Math.round(range * 0.09),
+        failedPayments: Math.round(period.days * 0.09),
         funnel: [
             { step: "Viewed Book Club page", count: viewed },
             { step: "Opened join form", count: opened },
@@ -341,6 +424,9 @@ function bookClub(range: Range, cur: DailyPoint[], rand: () => number): BookClub
             { step: "Paid $49.99", count: paid },
         ],
         membersDaily,
+        mrr: { value: round(endMembers * MONTHLY_FEE, 2), previous: round(startMembers * MONTHLY_FEE, 2), trend: membersDaily.map((d) => round(d.members * MONTHLY_FEE, 2)) },
+        mrrDaily: membersDaily.map((d) => ({ date: d.date, mrr: round(d.members * MONTHLY_FEE, 2) })),
+        monthlyFee: MONTHLY_FEE,
         cancelReasons: [
             { reason: "Missed monthly payment", members: Math.round(cancels * 0.55) },
             { reason: "Cancelled from dashboard", members: Math.round(cancels * 0.35) },
@@ -349,7 +435,7 @@ function bookClub(range: Range, cur: DailyPoint[], rand: () => number): BookClub
     }
 }
 
-function reading(range: Range, rand: () => number): ReadingReport {
+function reading(period: Period, buckets: number, rand: () => number): ReadingReport {
     const books: [string, number, number, number][] = [
         ["Sample book A", 64, 71, 22],
         ["Sample book B", 51, 58, 18],
@@ -358,7 +444,7 @@ function reading(range: Range, rand: () => number): ReadingReport {
         ["Sample book F", 21, 63, 19],
         ["Sample book G", 12, 27, 9],
     ]
-    const scale = range / 30
+    const scale = period.days / 30
     const rows = books.map(([title, readers, furthest, minutes]) => {
         const r = Math.max(1, Math.round(readers * scale * (0.9 + rand() * 0.2)))
         return {
@@ -372,7 +458,7 @@ function reading(range: Range, rand: () => number): ReadingReport {
     })
     const readers = sum(rows.map((r) => r.readers as number))
     const minutes = sum(rows.map((r) => (r.readers as number) * (r.minutesPerReader as number)))
-    const trend = split(minutes, Array.from({ length: range }, () => 0.6 + rand()))
+    const trend = split(minutes, Array.from({ length: buckets }, () => 0.6 + rand()))
     return {
         readers: { value: readers, previous: Math.round(readers * 0.91), trend: split(readers, trend.map((t) => t + 1)) },
         minutesRead: { value: minutes, previous: Math.round(minutes * 0.88), trend },
@@ -380,7 +466,7 @@ function reading(range: Range, rand: () => number): ReadingReport {
     }
 }
 
-function games(range: Range, cur: DailyPoint[], rand: () => number): GamesReport {
+function games(cur: DailyPoint[], rand: () => number): GamesReport {
     const names = ["Kane's Snaked Out", "Kane's Solitaire", "Kane's Keys to Bricks"]
     const weights = [0.5, 0.3, 0.2]
     const daily = cur.map((d) => {
@@ -415,7 +501,7 @@ function games(range: Range, cur: DailyPoint[], rand: () => number): GamesReport
     }
 }
 
-function customers(rand: () => number): CustomersReport {
+function customers(today: string, rand: () => number): CustomersReport {
     const segments: [string, string, number][] = [
         ["Sci-Fi & Fantasy readers", "Viewed or bought mostly Sci-Fi or Fantasy", 412],
         ["Mystery & Thriller readers", "Viewed or bought mostly Mystery or Thriller", 268],
@@ -447,7 +533,7 @@ function customers(rand: () => number): CustomersReport {
             customer: `Customer #${1040 + i * 7}`,
             interests: [a, b],
             segment: segmentNames[Math.floor(rand() * segmentNames.length)],
-            lastVisit: isoDay(Math.floor(rand() * 40)),
+            lastVisit: addDays(today, -Math.floor(rand() * 40)),
             visits: 1 + Math.floor(rand() * 24),
             orders,
             spend: round(orders * (18 + rand() * 20), 2),
@@ -460,20 +546,224 @@ function customers(rand: () => number): CustomersReport {
     }
 }
 
-export function sampleInsights(range: Range): Insights {
-    const rand = rng(range * 7919)
-    const cur = dailySeries(range, 0, rand)
-    const prev = dailySeries(range, range, rand)
+function profit(cur: DailyPoint[], prev: DailyPoint[], sales: SalesReport, products: ProductsReport): ProfitReport {
+    // Sample cost as a share of each line's revenue. Real costs need a cost per
+    // product, which the catalog doesn't store yet.
+    const costShare: Record<string, number> = {
+        "Physical books": 0.46,
+        "E-books": 0.12,
+        "More Funk merchandise": 0.52,
+        "Book Club memberships": 0.31,
+    }
+    const byLine = sales.revenueByLine.map((r) => {
+        const revenue = Number(r.revenue)
+        const cost = round(revenue * costShare[String(r.line)], 2)
+        return { line: r.line, revenue, cost, profit: round(revenue - cost, 2), margin: round(((revenue - cost) / Math.max(1, revenue)) * 100, 1) }
+    })
+    const blended = sum(byLine.map((r) => r.cost)) / Math.max(1, sum(byLine.map((r) => r.revenue)))
+    const rev = cur.map((d) => d.revenue)
+    const prevRev = prev.map((d) => d.revenue)
+    // Last period's margin a little lower, so the comparison has something to say.
+    const prevBlended = blended + 0.02
+    const revenue = kpi(rev, prevRev)
+    const cost = kpi(rev.map((v) => v * blended), prevRev.map((v) => v * prevBlended))
+    const profitKpi = kpi(rev.map((v) => v * (1 - blended)), prevRev.map((v) => v * (1 - prevBlended)))
+    const unitCost = (type: string, price: number) => round(price * (type === "Book" ? 0.44 : 0.5), 2)
+    const byProduct = products.products.map((p) => {
+        const revenueP = Number(p.revenue)
+        const sold = Number(p.purchases)
+        const price = sold ? revenueP / sold : 0
+        const c = round(sold * unitCost(String(p.type), price), 2)
+        return {
+            product: p.product,
+            type: p.type,
+            category: p.category,
+            sold,
+            revenue: revenueP,
+            unitCost: unitCost(String(p.type), price),
+            cost: c,
+            profit: round(revenueP - c, 2),
+            margin: revenueP ? round(((revenueP - c) / revenueP) * 100, 1) : 0,
+        }
+    })
+    return {
+        revenue,
+        cost,
+        profit: profitKpi,
+        margin: {
+            value: round((profitKpi.value / Math.max(1, revenue.value)) * 100, 1),
+            previous: round((profitKpi.previous / Math.max(1, revenue.previous)) * 100, 1),
+        },
+        byLine,
+        byProduct,
+    }
+}
+
+function inventory(period: Period, products: ProductsReport): InventoryReport {
+    // Stock levels don't depend on the period, so they get their own fixed seed.
+    const stockRand = rng(4242)
+    const prices: Record<string, number> = {
+        "Sample book A": 14.99, "Sample book B": 12.99, "Sample book C": 12.99, "Sample book D": 14.99,
+        "Sample book E": 16.99, "Sample book F": 11.99, "Sample book G": 9.99,
+        "Sample T-shirt": 29.99, "Sample candle": 22, "Sample foaming soap": 12, "Sample trading cards": 9.99,
+    }
+    const tracked = products.products.map((p) => ({
+        item: p.type === "Book" ? `${p.product} (paperback)` : String(p.product),
+        type: p.type === "Book" ? "Physical book" : "More Funk",
+        category: p.category,
+        price: prices[String(p.product)] ?? 12,
+        // Paper is roughly half of a book's sales; merchandise is all physical.
+        sold: p.type === "Book" ? Math.round(Number(p.purchases) * 0.5) : Number(p.purchases),
+    }))
+    // Two items that barely move, so the slow-moving list has something real-looking in it.
+    tracked.push(
+        { item: "Sample tote bag", type: "More Funk", category: "Accessories", price: 18, sold: Math.round(period.days / 90) },
+        { item: "Sample sticker pack", type: "More Funk", category: "Miscellaneous Items", price: 6, sold: 0 },
+    )
+    const items: Row[] = tracked.map((t) => {
+        const onHand = Math.round(3 + stockRand() * 60)
+        const perDay = t.sold / period.days
+        const daysOfStock = perDay > 0 ? Math.round(onHand / perDay) : null
+        const per30 = perDay * 30
+        const status = onHand < 8 ? "Low stock" : per30 < 2 ? "Slow-moving" : "OK"
+        return {
+            item: t.item,
+            type: t.type,
+            category: t.category,
+            onHand,
+            price: t.price,
+            value: round(onHand * t.price, 2),
+            sold: t.sold,
+            daysOfStock,
+            status,
+        }
+    })
+    return {
+        unitsOnHand: sum(items.map((r) => r.onHand as number)),
+        retailValue: round(sum(items.map((r) => r.value as number)), 2),
+        lowStock: items.filter((r) => r.status === "Low stock").length,
+        slowMoving: items.filter((r) => r.status === "Slow-moving").length,
+        items,
+    }
+}
+
+/** Until KD sets the real dealer commission, reports use this placeholder. */
+const PLACEHOLDER_COMMISSION_RATE = 10
+
+function dealers(sales: SalesReport, rand: () => number): DealersReport {
+    const { orders, revenue, discount, newCustomers } = sales.dealerCodes
+    const names = ["A", "B", "C", "D", "E", "F"]
+    const orderParts = split(orders, [30, 22, 17, 13, 10, 8])
+    const newParts = split(newCustomers, [30, 22, 17, 13, 10, 8])
+    const perOrder = orders ? revenue / orders : 0
+    const discountPerOrder = orders ? discount / orders : 0
+    const rows: Row[] = names.map((n, i) => {
+        const o = orderParts[i]
+        const sale = round(o * perOrder, 2)
+        const visits = Math.round(o / (0.04 + rand() * 0.05)) || Math.round(5 + rand() * 20)
+        return {
+            dealer: `Sample dealer ${n}`,
+            code: `KANE-SAMPLE${n}-0000`,
+            visits,
+            orders: o,
+            conversion: round((o / Math.max(1, visits)) * 100, 1),
+            sales: sale,
+            discount: round(o * discountPerOrder, 2),
+            newCustomers: newParts[i],
+            commission: round((sale * PLACEHOLDER_COMMISSION_RATE) / 100, 2),
+        }
+    })
+    return {
+        orders,
+        sales: revenue,
+        discount,
+        commissionRate: PLACEHOLDER_COMMISSION_RATE,
+        commission: round(sum(rows.map((r) => r.commission as number)), 2),
+        newCustomers,
+        dealers: rows,
+    }
+}
+
+function email(cur: DailyPoint[], traffic: TrafficReport, rand: () => number): EmailReport {
+    const src = traffic.sources.find((s) => s.medium === "email")
+    const clicks = Math.round(Number(src?.sessions ?? 0) * 0.92)
+    const opens = Math.round(clicks / 0.11)
+    const sent = Math.round(opens / 0.41)
+    const unsubs = Math.max(0, Math.round(sent * 0.0021))
+    const weights = cur.map((d) => d.visitors)
+    const sentT = split(sent, weights)
+    const openT = split(opens, weights)
+    const clickT = split(clicks, weights)
+    const unsubT = split(unsubs, weights)
+    const prev = (xs: number[], f: number) => xs.map((x) => x * f)
+    const campaigns: [string, number][] = [
+        ["Holiday gift guide", 0.27],
+        ["Book Club December pick", 0.22],
+        ["Welcome series", 0.18],
+        ["Cart reminder", 0.12],
+        ["More Funk candles drop", 0.12],
+        ["Win-back: lapsed buyers", 0.09],
+    ]
+    const sentParts = split(sent, campaigns.map((c) => c[1]))
+    const revenue = round(Number(src?.revenue ?? 0), 2)
+    const orders = Number(src?.orders ?? 0)
+    const orderParts = split(orders, campaigns.map((c, i) => c[1] * (i === 3 ? 2.2 : 1)))
+    return {
+        sent: kpi(sentT, prev(sentT, 0.9)),
+        opened: kpi(openT, prev(openT, 0.86)),
+        clicked: kpi(clickT, prev(clickT, 0.93)),
+        unsubscribed: kpi(unsubT, prev(unsubT, 1.1)),
+        revenue,
+        orders,
+        daily: cur.map((d, i) => ({ date: d.date, opens: openT[i], clicks: clickT[i] })),
+        campaigns: campaigns.map(([campaign], i) => {
+            const sentC = sentParts[i]
+            const openRate = 34 + rand() * 14
+            const clickRate = 2.5 + rand() * 4
+            return {
+                campaign,
+                sent: sentC,
+                openRate: round(openRate, 1),
+                clickRate: round(clickRate, 1),
+                unsubscribes: Math.round(sentC * (0.001 + rand() * 0.003)),
+                orders: orderParts[i],
+                revenue: round(orders ? (revenue * orderParts[i]) / orders : 0, 2),
+            }
+        }),
+    }
+}
+
+/** The hour in the store's time zone, 0–23. */
+function storeHour(now: Date): number {
+    return Number(new Intl.DateTimeFormat("en-US", { timeZone: STORE_TIME_ZONE, hour: "numeric", hourCycle: "h23" }).format(now)) % 24
+}
+
+export function sampleInsights(period: Period, now = new Date()): Insights {
+    const today = todayInStore(now)
+    const rand = rng(hash(`${period.from}|${period.to}`))
+    const curDaily = dailySeries(period.from, period.days, today, rand)
+    const prevDaily = dailySeries(addDays(period.from, -period.days), period.days, today, rand)
+    // Today only has the hours so far; compare with the same hours the day before.
+    const hours = period.bucket === "hour" && period.to === today ? storeHour(now) + 1 : 24
+    const cur = toBuckets(curDaily, period.bucket, hours)
+    const prev = toBuckets(prevDaily, period.bucket, hours)
+    const trafficReport = traffic(cur, rand)
+    const salesReport = sales(cur, prev, rand)
+    const productsReport = products(cur, rand)
     return {
         isSample: true,
-        range,
+        period,
         overview: overview(cur, prev, rand),
-        traffic: traffic(cur, rand),
-        sales: sales(cur, prev, rand),
-        products: products(cur, rand),
-        bookClub: bookClub(range, cur, rand),
-        reading: reading(range, rand),
-        games: games(range, cur, rand),
-        customers: customers(rand),
+        traffic: trafficReport,
+        sales: salesReport,
+        profit: profit(cur, prev, salesReport, productsReport),
+        products: productsReport,
+        inventory: inventory(period, productsReport),
+        dealers: dealers(salesReport, rand),
+        email: email(cur, trafficReport, rand),
+        bookClub: bookClub(period, cur, rand),
+        reading: reading(period, cur.length, rand),
+        games: games(cur, rand),
+        customers: customers(today, rand),
     }
 }

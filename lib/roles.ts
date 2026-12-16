@@ -4,7 +4,9 @@
  * `employee` sits between `reader` and `admin`: catalogue maintenance only.
  * Employees add, edit and publish books and merchandise; they delete nothing,
  * and they never see orders, customers, discussions, events, the book club or
- * site pages.
+ * site pages. In Insights they see the two catalog reports only — product
+ * performance and inventory — never revenue, profit, commissions or customers
+ * (KD, 2026-12-15).
  *
  * The database is the real gate — see migration 20260826000001, where DELETE is
  * granted by no policy and every commerce and community table stays admin-only.
@@ -17,7 +19,18 @@ export type UserRole = "reader" | "employee" | "admin"
  * The admin sections an employee may open, as path prefixes. Each also covers
  * its own sub-routes (/new, /[id]/edit).
  */
-export const EMPLOYEE_ADMIN_PREFIXES = ["/admin/books", "/admin/products"] as const
+export const EMPLOYEE_ADMIN_PREFIXES = [
+    "/admin/books",
+    "/admin/products",
+    // The two catalog reports in Insights, and their whole-report CSV exports.
+    "/admin/insights/products",
+    "/admin/insights/inventory",
+    "/admin/insights/export/products",
+    "/admin/insights/export/inventory",
+] as const
+
+/** Where an employee lands when they aim at an Insights report they can't see. */
+export const EMPLOYEE_INSIGHTS_HOME = "/admin/insights/products"
 
 /** Where an employee lands when they aim at anything else under /admin. */
 export const EMPLOYEE_HOME = "/admin/books"
@@ -49,6 +62,10 @@ export function adminRedirectFor(
     pathname: string
 ): string | null {
     if (isAdminRole(role)) return null
-    if (role === "employee") return employeeCanAccess(pathname) ? null : EMPLOYEE_HOME
+    if (role === "employee") {
+        if (employeeCanAccess(pathname)) return null
+        const inInsights = pathname === "/admin/insights" || pathname.startsWith("/admin/insights/")
+        return inInsights ? EMPLOYEE_INSIGHTS_HOME : EMPLOYEE_HOME
+    }
     return "/"
 }

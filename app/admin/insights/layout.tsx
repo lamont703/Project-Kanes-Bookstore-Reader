@@ -4,6 +4,7 @@ import { Suspense } from "react"
 import { InsightsNav } from "@/components/admin/insights/insights-nav"
 import { SampleBanner } from "@/components/admin/insights/kit"
 import { USING_SAMPLE_DATA } from "@/lib/insights"
+import { getEffectiveRole } from "@/lib/current-role"
 
 export const metadata: Metadata = {
     title: "Insights | Kane's Komets Admin",
@@ -12,12 +13,13 @@ export const metadata: Metadata = {
 /**
  * Insights: what visitors and customers do on the site, for KD.
  *
- * Admin-only. Employees never reach it: /admin/insights is not in
- * EMPLOYEE_ADMIN_PREFIXES (lib/roles.ts), so the middleware redirects them and
- * the sidebar hides the link. Whether employees should see any of it is an
- * open question for KD.
+ * Admins see every report. Employees see the two catalog reports only,
+ * Products and Inventory (KD, 2026-12-15): those are the only Insights paths in
+ * EMPLOYEE_ADMIN_PREFIXES (lib/roles.ts), so the middleware sends them back to
+ * Products from anything else, and the tab bar shows them just those two.
  */
-export default function InsightsLayout({ children }: { children: React.ReactNode }) {
+export default async function InsightsLayout({ children }: { children: React.ReactNode }) {
+    const role = await getEffectiveRole()
     return (
         <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
             <header>
@@ -29,7 +31,7 @@ export default function InsightsLayout({ children }: { children: React.ReactNode
             {USING_SAMPLE_DATA && <SampleBanner />}
             {/* useSearchParams in the nav needs a Suspense boundary. */}
             <Suspense fallback={<div className="h-10 border-b border-border" />}>
-                <InsightsNav />
+                <InsightsNav role={role} />
             </Suspense>
             {children}
         </div>

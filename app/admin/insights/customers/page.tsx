@@ -1,11 +1,11 @@
 import { ChartCard, DataTable } from "@/components/admin/insights/chart-card"
 import { Panel, RankedBars, Section } from "@/components/admin/insights/kit"
 import { formatPercent } from "@/lib/insights/format"
-import { getInsights, parseRange } from "@/lib/insights"
+import { getInsights, parsePeriod, type PeriodParams } from "@/lib/insights"
 
-export default async function InsightsCustomersPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-    const range = parseRange((await searchParams).range)
-    const { customers } = await getInsights(range)
+export default async function InsightsCustomersPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
+    const period = parsePeriod(await searchParams)
+    const { customers } = await getInsights(period)
 
     return (
         <div className="space-y-8">
@@ -27,6 +27,7 @@ export default async function InsightsCustomersPage({ searchParams }: { searchPa
                 <Section title="Customer groups" description="Groups built from what people browse and buy. Each can become a GoHighLevel tag for targeted emails.">
                     <Panel>
                         <DataTable
+                            exportName="Customer groups"
                             initialSort="customers"
                             columns={[
                                 { key: "segment", label: "Group" },
@@ -42,6 +43,7 @@ export default async function InsightsCustomersPage({ searchParams }: { searchPa
             <Section title="Customers" description="Each signed-in customer's interests, activity and spend">
                 <Panel>
                     <DataTable
+                            exportName="Customers"
                         initialSort="spend"
                         maxRows={10}
                         columns={[

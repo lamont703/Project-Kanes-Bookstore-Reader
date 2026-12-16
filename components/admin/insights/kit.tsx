@@ -10,7 +10,7 @@
  * a mark or a swatch beside the text.
  */
 
-import { ArrowDownRight, ArrowUpRight, FlaskConical, Minus } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, FlaskConical, Info, Minus } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { formatHeadline, formatNumber, formatPercent, percentChange } from "@/lib/insights/format"
@@ -27,6 +27,16 @@ export function SampleBanner() {
                 <span className="font-semibold">Sample data.</span> Tracking isn&apos;t switched on yet, so every number on
                 these pages is made up to show how the reports will look. Real numbers appear once the tracker is live.
             </p>
+        </div>
+    )
+}
+
+/** A short caveat about what a report can't know yet, shown above it. */
+export function Note({ children }: { children: React.ReactNode }) {
+    return (
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <div className="space-y-1">{children}</div>
         </div>
     )
 }

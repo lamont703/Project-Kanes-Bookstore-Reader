@@ -11,10 +11,10 @@
 import "server-only"
 
 import { sampleInsights } from "./sample"
-import type { Insights, Range } from "./types"
+import type { Insights, Period } from "./types"
 
-export async function getInsights(range: Range): Promise<Insights> {
-    return sampleInsights(range)
+export async function getInsights(period: Period): Promise<Insights> {
+    return sampleInsights(period)
 }
 
 export * from "./types"
