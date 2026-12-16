@@ -1,7 +1,8 @@
 import type React from "react"
 import type { Metadata } from "next"
 import { Geist, Geist_Mono, Bebas_Neue, Montserrat } from "next/font/google"
-import { Analytics } from "@vercel/analytics/next"
+import { ConsentedAnalytics } from "@/components/consent/consented-analytics"
+import { CookieBanner } from "@/components/consent/cookie-banner"
 import "./globals.css"
 
 const _geist = Geist({ subsets: ["latin"] })
@@ -40,7 +41,9 @@ export default function RootLayout({
         <Providers>
           {children}
         </Providers>
-        <Analytics />
+        {/* Opt-in: analytics loads only after the visitor agrees (lib/consent.ts). */}
+        <CookieBanner />
+        <ConsentedAnalytics />
       </body>
     </html>
   )

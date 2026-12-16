@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { FOOTER_NAV, resolveNavItem, type NavMode } from "@/lib/navigation"
+import { CookieSettingsLink } from "@/components/consent/cookie-settings-link"
 
 /**
  * Site footer, shared by both hosts.
@@ -66,6 +67,9 @@ export function SiteFooter({ mode }: { mode: NavMode }) {
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                         © {new Date().getFullYear()} Kane&apos;s Komet Bookstore
+                    </p>
+                    <p className="mt-2 text-xs">
+                        <CookieSettingsLink className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-primary" />
                     </p>
                 </div>
             </div>
