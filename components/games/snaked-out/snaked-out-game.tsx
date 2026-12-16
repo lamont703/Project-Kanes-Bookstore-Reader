@@ -16,7 +16,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Play, Volume2, Volume
 
 import { cn } from "@/lib/utils"
 import { GameStage, useGameStage } from "../game-stage"
-import { CHARACTERS, ROLE_RULES } from "./characters"
+import { CHARACTERS, ROLE_RULES, type Role } from "./characters"
 import {
     COLS,
     ROWS,
@@ -52,8 +52,8 @@ function useSound(muted: boolean) {
 
             const notes: Record<GameEvent, [number, number][]> = {
                 eat: [[660, 0.05], [880, 0.05]],
-                child: [[660, 0.05], [990, 0.05], [1320, 0.08]],
-                spirit: [[300, 0.08], [200, 0.12]],
+                grow: [[660, 0.05], [990, 0.05], [1320, 0.08]],
+                shrink: [[300, 0.08], [200, 0.12]],
                 kane: [[220, 0.12], [160, 0.12], [110, 0.25]],
                 crash: [[180, 0.1], [120, 0.2]],
                 levelup: [[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.16]],
@@ -88,9 +88,26 @@ function seeded(seed: number) {
     }
 }
 
-/** The jungle floor, drawn once per size onto an offscreen canvas. */
-function drawGrass(w: number, h: number, cell: number): HTMLCanvasElement {
+/** KD's grass art for the field. */
+const GRASS_SRC = "/games/snaked-out/grass.webp"
+
+/**
+ * The field's floor, drawn once per size onto an offscreen canvas: KD's grass
+ * art, scaled to cover the field. Until that image has loaded (or if it fails),
+ * a drawn pixel-grass floor stands in.
+ */
+function drawGrass(w: number, h: number, cell: number, photo: HTMLImageElement | null, dpr: number): HTMLCanvasElement {
     const canvas = document.createElement("canvas")
+    if (photo && photo.complete && photo.naturalWidth > 0) {
+        canvas.width = Math.round(w * dpr)
+        canvas.height = Math.round(h * dpr)
+        const g = canvas.getContext("2d")!
+        const scale = Math.max(canvas.width / photo.naturalWidth, canvas.height / photo.naturalHeight)
+        const dw = photo.naturalWidth * scale
+        const dh = photo.naturalHeight * scale
+        g.drawImage(photo, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh)
+        return canvas
+    }
     canvas.width = w
     canvas.height = h
     const g = canvas.getContext("2d")!
@@ -139,67 +156,171 @@ function drawGrass(w: number, h: number, cell: number): HTMLCanvasElement {
 
 const DIR_ANGLE: Record<Dir, number> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }
 
-function drawSnake(g: CanvasRenderingContext2D, state: GameState, cell: number, now: number) {
+/**
+ * KD's coral snake (design/characters/originals/IMG_0802 and IMG_0803).
+ * The scale bands are cut from KD's colour swatch; the top-down heads were
+ * made from his head art with Meta's Muse Image (design/games/snaked-out/muse-heads/),
+ * since the game looks straight down and KD's sheet only shows the head from
+ * the front and the side.
+ */
+const SNAKE_ART = {
+    head: "/games/snaked-out/snake/head.webp",
+    open: "/games/snaked-out/snake/head-open.webp",
+    red: "/games/snaked-out/snake/scales-red.webp",
+    yellow: "/games/snaked-out/snake/scales-yellow.webp",
+    black: "/games/snaked-out/snake/scales-black.webp",
+}
+type Band = "red" | "yellow" | "black"
+/** Band order from the neck back: red touches yellow, as on KD's snake. */
+const BANDS: Band[] = ["red", "red", "yellow", "black", "black", "yellow"]
+const BAND_FALLBACK: Record<Band, string> = { red: "#d81e12", yellow: "#f5b301", black: "#151515" }
+/** The scale strips are this many pixels tall; the strip is scaled to the body's width. */
+const BAND_PX = 44
+/** Head art: a 384px square whose skull is 178px wide. */
+const HEAD_PX = 384
+const HEAD_SKULL_PX = 178
+
+export interface SnakeArt {
+    head: HTMLImageElement
+    open: HTMLImageElement
+    bands: Record<Band, HTMLImageElement>
+    patterns: Partial<Record<Band, CanvasPattern>>
+}
+
+function loadSnakeArt(): SnakeArt {
+    const load = (src: string) => {
+        const img = new window.Image()
+        img.src = src
+        return img
+    }
+    return {
+        head: load(SNAKE_ART.head),
+        open: load(SNAKE_ART.open),
+        bands: { red: load(SNAKE_ART.red), yellow: load(SNAKE_ART.yellow), black: load(SNAKE_ART.black) },
+        patterns: {},
+    }
+}
+
+const ready = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+
+function bandPattern(g: CanvasRenderingContext2D, art: SnakeArt, band: Band): CanvasPattern | null {
+    if (art.patterns[band]) return art.patterns[band]!
+    if (!ready(art.bands[band])) return null
+    const pattern = g.createPattern(art.bands[band], "repeat")
+    if (pattern) art.patterns[band] = pattern
+    return pattern
+}
+
+function drawSnake(g: CanvasRenderingContext2D, state: GameState, cell: number, now: number, art: SnakeArt) {
     const { snake } = state
     const c = (v: number) => v * cell + cell / 2
+    const n = snake.length
+    const bodyW = cell * 0.74
+    // Links run from segment i back to segment i - 1; the last few taper to the tail.
+    const widthOf = (i: number) => bodyW * Math.min(1, 0.55 + 0.15 * (n - 1 - i))
 
-    // A continuous body line underneath, so the segments read as one snake.
     g.lineCap = "round"
     g.lineJoin = "round"
-    g.strokeStyle = "#5c1420"
-    g.lineWidth = cell * 0.86
-    g.beginPath()
-    snake.forEach((p, i) => (i === 0 ? g.moveTo(c(p.x), c(p.y)) : g.lineTo(c(p.x), c(p.y))))
-    g.stroke()
 
-    // Scales: gold and maroon checks, tapering towards the tail.
-    for (let i = snake.length - 1; i >= 1; i--) {
-        const p = snake[i]
-        const taper = 0.8 - (0.25 * i) / Math.max(snake.length, 8)
-        const s = cell * taper
-        const x = c(p.x) - s / 2
-        const y = c(p.y) - s / 2
-        g.fillStyle = i % 2 ? "#e3a41b" : "#c7471f"
+    // Tail tip: a point past the last segment, away from the one before it.
+    const last = snake[n - 1]
+    const prev = snake[n - 2] ?? last
+    const tx = last.x - prev.x
+    const ty = last.y - prev.y
+    const tip = { x: c(last.x) + tx * cell * 0.7, y: c(last.y) + ty * cell * 0.7 }
+    const tailBase = widthOf(n - 1) / 2
+    const tail = () => {
         g.beginPath()
-        g.roundRect(x, y, s, s, s * 0.3)
-        g.fill()
-        const q = s / 4
-        g.fillStyle = i % 2 ? "#7a1d2b" : "#f2c23a"
-        for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) if ((r + k) % 2 === 0 && (r + k) % 4 !== 0) g.fillRect(x + k * q, y + r * q, q, q)
+        g.moveTo(c(last.x) - ty * tailBase, c(last.y) + tx * tailBase)
+        g.lineTo(tip.x, tip.y)
+        g.lineTo(c(last.x) + ty * tailBase, c(last.y) - tx * tailBase)
+        g.closePath()
     }
 
-    // Head.
+    // 1. A dark outline under everything, like the inked edge in KD's art.
+    const ink = Math.max(2, cell * 0.1)
+    g.strokeStyle = "#1a0705"
+    g.fillStyle = "#1a0705"
+    for (let i = n - 1; i >= 1; i--) {
+        g.lineWidth = widthOf(i) + ink
+        g.beginPath()
+        g.moveTo(c(snake[i].x), c(snake[i].y))
+        g.lineTo(c(snake[i - 1].x), c(snake[i - 1].y))
+        g.stroke()
+    }
+    g.save()
+    g.lineWidth = ink
+    tail()
+    g.fill()
+    g.stroke()
+    g.restore()
+
+    // 2. The scales, one band per segment, laid along the body so they move with it.
+    for (let i = n - 1; i >= 1; i--) {
+        const a = snake[i]
+        const b = snake[i - 1]
+        const band = BANDS[i % BANDS.length]
+        const w = widthOf(i)
+        const pattern = bandPattern(g, art, band)
+        if (pattern) {
+            const angle = Math.atan2(b.y - a.y, b.x - a.x)
+            const k = w / BAND_PX
+            pattern.setTransform(
+                new DOMMatrix().translate(c(a.x), c(a.y)).rotate((angle * 180) / Math.PI).translate(0, -w / 2).scale(k),
+            )
+            g.strokeStyle = pattern
+        } else {
+            g.strokeStyle = BAND_FALLBACK[band]
+        }
+        g.lineWidth = w
+        g.beginPath()
+        g.moveTo(c(a.x), c(a.y))
+        g.lineTo(c(b.x), c(b.y))
+        g.stroke()
+    }
+    g.fillStyle = BAND_FALLBACK[BANDS[(n - 1) % BANDS.length]]
+    tail()
+    g.fill()
+
+    // 3. A soft highlight down the back, for the glossy, rounded look.
+    g.strokeStyle = "rgba(255,255,255,0.14)"
+    g.lineWidth = bodyW * 0.22
+    g.beginPath()
+    for (let i = n - 1; i >= 0; i--) (i === n - 1 ? g.moveTo : g.lineTo).call(g, c(snake[i].x), c(snake[i].y))
+    g.stroke()
+
+    // 4. The head, turned to face the way it is going. The mouth opens when
+    // something is right in front of it.
     const head = snake[0]
+    const d = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] }[state.dir]
+    const mouthOpen = state.tokens.some(
+        (t) => (t.x === head.x + d[0] && t.y === head.y + d[1]) || (t.x === head.x + 2 * d[0] && t.y === head.y + 2 * d[1]),
+    )
+    const size = (HEAD_PX / HEAD_SKULL_PX) * cell * 1.05
+    const img = mouthOpen && ready(art.open) ? art.open : art.head
     g.save()
     g.translate(c(head.x), c(head.y))
     g.rotate(DIR_ANGLE[state.dir])
-    const hs = cell * 1.0
-    g.fillStyle = "#e3a41b"
-    g.beginPath()
-    g.roundRect(-hs / 2, -hs / 2, hs, hs, hs * 0.4)
-    g.fill()
-    g.fillStyle = "#7a1d2b"
-    g.fillRect(-hs * 0.35, -hs * 0.1, hs * 0.2, hs * 0.2)
-    // Tongue, flicking.
-    if (Math.floor(now / 180) % 3 === 0) {
-        g.strokeStyle = "#ff2d55"
-        g.lineWidth = Math.max(2, cell / 12)
+    if (ready(img)) {
+        g.drawImage(img, -size / 2, -size / 2, size, size)
+        // Tongue flick on the closed head (the open head has its own).
+        if (img === art.head && Math.floor(now / 180) % 4 === 0) {
+            const from = size * 0.28
+            g.strokeStyle = "#ff3d6e"
+            g.lineWidth = Math.max(1.5, cell / 14)
+            g.beginPath()
+            g.moveTo(from, 0)
+            g.lineTo(from + cell * 0.3, 0)
+            g.lineTo(from + cell * 0.42, -cell * 0.08)
+            g.moveTo(from + cell * 0.3, 0)
+            g.lineTo(from + cell * 0.42, cell * 0.08)
+            g.stroke()
+        }
+    } else {
+        g.fillStyle = BAND_FALLBACK.red
         g.beginPath()
-        g.moveTo(hs / 2, 0)
-        g.lineTo(hs * 0.85, 0)
-        g.lineTo(hs, -hs * 0.12)
-        g.moveTo(hs * 0.85, 0)
-        g.lineTo(hs, hs * 0.12)
-        g.stroke()
-    }
-    // Eyes.
-    for (const side of [-1, 1]) {
-        g.fillStyle = "#fff36b"
-        g.beginPath()
-        g.arc(hs * 0.12, side * hs * 0.24, hs * 0.14, 0, Math.PI * 2)
+        g.ellipse(0, 0, cell * 0.55, cell * 0.45, 0, 0, Math.PI * 2)
         g.fill()
-        g.fillStyle = "#111"
-        g.fillRect(hs * 0.1, side * hs * 0.24 - hs * 0.1, hs * 0.05, hs * 0.2)
     }
     g.restore()
 }
@@ -214,7 +335,7 @@ function drawTokens(
     const size = cell * 1.5
     for (const t of state.tokens) {
         const { role } = t.character
-        // A child about to run off blinks.
+        // A growing child about to run off blinks.
         if (t.expiresAt !== undefined && t.expiresAt - state.tick < 20 && Math.floor(now / 120) % 2 === 0) continue
 
         // Faces are drawn larger than a cell; keep one on the edge inside the frame.
@@ -222,15 +343,6 @@ function drawTokens(
         const cx = clamp(t.x * cell + cell / 2, COLS * cell)
         const cy = clamp(t.y * cell + cell / 2, ROWS * cell)
         const glow = ROLE_RULES[role].glow
-        g.save()
-        g.shadowColor = glow
-        g.shadowBlur = role === "kane" ? cell * (0.5 + 0.35 * Math.sin(now / 150)) : cell * 0.4
-        g.strokeStyle = glow
-        g.lineWidth = Math.max(2, cell / 10)
-        g.beginPath()
-        g.arc(cx, cy, size / 2 - 1, 0, Math.PI * 2)
-        g.stroke()
-        g.restore()
 
         const img = images.get(t.character.id)
         if (img?.complete && img.naturalWidth > 0) {
@@ -241,6 +353,18 @@ function drawTokens(
             g.arc(cx, cy, size / 2.4, 0, Math.PI * 2)
             g.fill()
         }
+
+        // The ring goes on top of the round face tile, so the colour that
+        // says what this character does is always visible.
+        g.save()
+        g.shadowColor = glow
+        g.shadowBlur = role === "kane" ? cell * (0.5 + 0.35 * Math.sin(now / 150)) : cell * 0.4
+        g.strokeStyle = glow
+        g.lineWidth = Math.max(2, cell / 8)
+        g.beginPath()
+        g.arc(cx, cy, size / 2 - g.lineWidth / 2, 0, Math.PI * 2)
+        g.stroke()
+        g.restore()
     }
 }
 
@@ -302,12 +426,12 @@ function SnakeLifeIcon({ lost }: { lost?: boolean }) {
 }
 
 function Legend() {
-    const sample = (role: string) => CHARACTERS.find((c) => c.role === role)!.image
-    const rows: { role: string; title: string; detail: string; tone: string }[] = [
-        { role: "person", title: "Eat people", detail: `+${ROLE_RULES.person.grow} length · ${ROLE_RULES.person.points} pts`, tone: "text-amber-300" },
-        { role: "child", title: "Eat Kane's children", detail: `+${ROLE_RULES.child.grow} length · ${ROLE_RULES.child.points} pts · they run off fast!`, tone: "text-fuchsia-300" },
-        { role: "spirit", title: "Eat spirits", detail: `${ROLE_RULES.spirit.grow} length`, tone: "text-sky-300" },
-        { role: "kane", title: "Eat Kane", detail: "Lose a life!", tone: "text-red-400" },
+    const of = (role: Role) => CHARACTERS.filter((c) => c.role === role)
+    const rows: { role: Role; title: string; detail: string; tone: string; faces: typeof CHARACTERS }[] = [
+        { role: "person", title: "Eat humans", detail: `+${ROLE_RULES.person.grow} length · ${ROLE_RULES.person.points} pts`, tone: "text-amber-300", faces: of("person").slice(0, 1) },
+        { role: "grow", title: "Kane's children who grow you", detail: `+${ROLE_RULES.grow.grow} length · ${ROLE_RULES.grow.points} pts · they run off fast!`, tone: "text-emerald-300", faces: of("grow") },
+        { role: "shrink", title: "Kane's children who shrink you", detail: `${ROLE_RULES.shrink.grow} length`, tone: "text-sky-300", faces: of("shrink") },
+        { role: "kane", title: "Eat Kane", detail: "Lose a life!", tone: "text-red-400", faces: of("kane") },
     ]
     return (
         <NeonBox className="border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.5)]">
@@ -316,14 +440,35 @@ function Legend() {
                 You are the Snake, the villain in reverse. Eat the people of Kane&apos;s World to grow longer and build
                 power, but every target comes with a cost.
             </p>
-            <ul className="space-y-2">
+            <ul className="space-y-3">
                 {rows.map((r) => (
-                    <li key={r.role} className="flex items-center gap-3">
-                        <Image src={sample(r.role)} alt="" width={40} height={40} className="size-10 shrink-0" />
-                        <div className="text-xs leading-tight">
-                            <div className={cn("font-bold uppercase", r.tone)}>{r.title}</div>
-                            <div className="text-zinc-300">{r.detail}</div>
+                    <li key={r.role} className="text-xs leading-tight">
+                        <div className="flex items-center gap-3">
+                            {r.faces.length === 1 && (
+                                <Image src={r.faces[0].image} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full" />
+                            )}
+                            <div>
+                                <div className={cn("font-bold uppercase", r.tone)}>{r.title}</div>
+                                <div className="text-zinc-300">{r.detail}</div>
+                            </div>
                         </div>
+                        {r.faces.length > 1 && (
+                            <div className="mt-1.5 grid grid-cols-6 gap-1">
+                                {r.faces.map((c) => (
+                                    <figure key={c.id} className="flex flex-col items-center gap-0.5">
+                                        <Image
+                                            src={c.image}
+                                            alt={c.name}
+                                            width={36}
+                                            height={36}
+                                            className="size-9 rounded-full"
+                                            style={{ boxShadow: `0 0 0 2px ${ROLE_RULES[r.role].glow}` }}
+                                        />
+                                        <figcaption className="max-w-full truncate text-[9px] text-zinc-400">{c.name}</figcaption>
+                                    </figure>
+                                ))}
+                            </div>
+                        )}
                     </li>
                 ))}
             </ul>
@@ -406,6 +551,7 @@ export function SnakedOutGame() {
         const canvas = canvasRef.current!
         const board = boardRef.current!
         const g = canvas.getContext("2d")!
+        const snakeArt = loadSnakeArt()
         const images = new Map<string, HTMLImageElement>()
         for (const c of CHARACTERS) {
             const img = new window.Image()
@@ -415,6 +561,10 @@ export function SnakedOutGame() {
 
         let cell = 24
         let grass: HTMLCanvasElement | null = null
+        const grassPhoto = new window.Image()
+        // Redraw the floor once the art arrives; the drawn grass covers until then.
+        grassPhoto.onload = () => resize()
+        grassPhoto.src = GRASS_SRC
 
         const resize = () => {
             const dpr = window.devicePixelRatio || 1
@@ -428,7 +578,7 @@ export function SnakedOutGame() {
             canvas.height = Math.round(h * dpr)
             g.setTransform(dpr, 0, 0, dpr, 0, 0)
             g.imageSmoothingEnabled = true
-            grass = drawGrass(w, h, cell)
+            grass = drawGrass(w, h, cell, grassPhoto, dpr)
         }
         resize()
         const observer = new ResizeObserver(resize)
@@ -454,7 +604,7 @@ export function SnakedOutGame() {
             if (grass) g.drawImage(grass, 0, 0, cell * COLS, cell * ROWS)
             if (s.phase !== "title") {
                 drawTokens(g, s, cell, images, now)
-                drawSnake(g, s, cell, now)
+                drawSnake(g, s, cell, now, snakeArt)
                 drawPopups(g, s, cell, acc / interval)
             }
             raf = requestAnimationFrame(frame)
@@ -540,7 +690,7 @@ export function SnakedOutGame() {
         <GameStage stage={stage} title="Kane's Snaked Out" background="radial-gradient(ellipse at top, #2a0f33 0%, #050505 65%)">
         <div className={cn("mx-auto grid max-w-5xl gap-6 font-[family-name:var(--font-arcade)]", !immersive && "lg:grid-cols-[260px_1fr]")}>
             <aside className={cn("hidden flex-col gap-4", !immersive && "lg:flex")}>
-                <Image src="/games/snaked-out/logo.png" alt="Kane's Snaked Out" width={352} height={330} className="rounded-lg" priority />
+                <Image src="/games/snaked-out/logo.webp" alt="Kane's Snaked Out" width={1200} height={800} className="rounded-lg" priority />
                 <div className="font-sans">
                     <Legend />
                 </div>
@@ -559,10 +709,10 @@ export function SnakedOutGame() {
                         <div className="text-xs text-zinc-100 sm:text-sm">{pad(hud.score)}</div>
                     </NeonBox>
                     <Image
-                        src="/games/snaked-out/logo.png"
+                        src="/games/snaked-out/logo.webp"
                         alt="Kane's Snaked Out"
-                        width={352}
-                        height={330}
+                        width={1200}
+                        height={800}
                         className="h-16 w-auto lg:hidden"
                         priority
                     />
@@ -588,7 +738,7 @@ export function SnakedOutGame() {
                             {/* Narrow screens already show the logo above the field, and
                                 there is no room for it and the brief; Start comes first
                                 so it is never pushed out of view. */}
-                            <Image src="/games/snaked-out/logo.png" alt="" width={352} height={330} className="hidden w-64 lg:block" />
+                            <Image src="/games/snaked-out/logo.webp" alt="" width={1200} height={800} className="hidden w-64 lg:block" />
                             <StartButton onClick={begin}>Press start</StartButton>
                             <p className="hidden text-[10px] text-zinc-300 sm:block">Arrow keys or WASD to move · Space to pause</p>
                             <p className="text-[9px] leading-relaxed text-zinc-300 pointer-fine:hidden">Swipe or use the arrows below to move</p>

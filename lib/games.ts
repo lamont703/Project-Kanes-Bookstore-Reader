@@ -25,7 +25,7 @@ export const GAMES: GameEntry[] = [
         title: "Kane's Snaked Out",
         tagline: "Retro arcade",
         description:
-            "You are the snake. Eat the people of Kane's World to grow, chase down Kane's children for big points, dodge the Spirits, and never, ever eat Kane.",
+            "You are the snake. Eat the people of Kane's World to grow, learn which of Kane's 12 children grow you and which shrink you, and never, ever eat Kane.",
         image: "/games/snaked-out/cover.webp",
         imagePosition: "top",
         href: "/games/snaked-out",

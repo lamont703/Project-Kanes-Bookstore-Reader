@@ -13,7 +13,7 @@ const arcade = Press_Start_2P({ weight: "400", subsets: ["latin"], variable: "--
 export const metadata: Metadata = {
     title: "Kane's Snaked Out | Komet Arcade",
     description:
-        "You are the snake. Eat the people of Kane's World to grow, chase Kane's children for big points, dodge the Spirits and never eat Kane.",
+        "You are the snake. Eat the people of Kane's World to grow, learn which of Kane's 12 children grow you and which shrink you, and never eat Kane.",
     alternates: { canonical: canonicalUrl("/games/snaked-out") },
 }
 

@@ -1,50 +1,53 @@
 /**
  * Who is on the field in Kane's Snaked Out, and what eating them does.
  *
- * PROVISIONAL. The faces are cut from the client's concept art
- * (design/games/snaked-out/IMG_0356.png), and the role of each one is a guess
- * from that art: third-eye faces are Spirits (the Legend's Spirit has a third
- * eye), the ski-mask figure is Kane (as the Legend shows), the youngest-looking
- * faces are the 12 children, and the rest are people. When the client confirms
- * who is who, change the `role` here — nothing else needs to move.
+ * Rules from KD (December 2026):
+ * - Every regular human grows the snake.
+ * - Kane's 12 children are the spiritual characters: six grow the snake and
+ *   six shrink it.
+ * - Kane (the black ski mask with gold teeth) costs a life.
  *
- * The crowned man the snake is eating in both mockups is left out: the snake's
- * jaw overlaps him in both images, so there is no clean cut of him yet.
+ * Names and art come from the shared character map, lib/characters.ts. The
+ * round tiles in public/games/snaked-out/faces/ are cut from those faces.
  */
 
-export type Role = "person" | "child" | "spirit" | "kane"
+import { BOOK_CHARACTERS } from "@/lib/characters"
+
+export type Role = "person" | "grow" | "shrink" | "kane"
 
 export interface Character {
     id: string
+    name: string
     role: Role
     image: string
 }
 
-const img = (id: string) => `/games/snaked-out/characters/${id}.png`
+/** Children who make the snake longer. */
+const GROW = ["ballion", "tutuk", "lipzunik", "remiz", "mevel", "axleen"]
+/** Children who make the snake shorter. */
+const SHRINK = ["surelis", "zam", "dinlo", "kada", "sunnet", "yvoniz"]
 
-export const CHARACTERS: Character[] = [
-    // Kane's 12 children
-    ...["c00", "c03", "c04", "c07", "c09", "c11", "c15", "c16", "c17", "c18", "c22", "c23"].map(
-        (id): Character => ({ id, role: "child", image: img(id) }),
-    ),
-    // People of Kane's World
-    ...["p12", "p13", "p19", "p21", "p24"].map((id): Character => ({ id, role: "person", image: img(id) })),
-    // Spirits
-    ...["s01", "s02", "s05", "s06", "s08", "s10"].map((id): Character => ({ id, role: "spirit", image: img(id) })),
-    { id: "kane", role: "kane", image: img("kane") },
-]
+function roleOf(slug: string, world: string): Role | null {
+    if (slug === "kane") return "kane"
+    if (GROW.includes(slug)) return "grow"
+    if (SHRINK.includes(slug)) return "shrink"
+    // Kane's consorts are not part of this game.
+    return world === "streets" ? "person" : null
+}
+
+export const CHARACTERS: Character[] = BOOK_CHARACTERS.flatMap((c) => {
+    const role = roleOf(c.slug, c.world)
+    return role ? [{ id: c.slug, name: c.name, role, image: `/games/snaked-out/faces/${c.slug}.webp` }] : []
+})
 
 /**
- * Rules per role. Also provisional — these are the defaults offered to the
- * client in the questions email, pending their answers.
+ * Rules per role. Starting numbers from KD, to be tuned after testing.
+ * `grow` is segments added (negative removes); shrinking never goes below
+ * the minimum length, so it can't cost a life on its own.
  */
-export const ROLE_RULES: Record<Role, { grow: number; points: number; glow: string }> = {
-    // +1 length, as the Game Brief says.
-    person: { grow: 1, points: 100, glow: "#f5b301" },
-    // "Gain length (higher risk)": worth the most, but they vanish if you are slow.
-    child: { grow: 2, points: 500, glow: "#e040fb" },
-    // "Lose length".
-    spirit: { grow: -2, points: 0, glow: "#2f9bff" },
-    // "Lose a life" — handled by the engine, not by grow.
-    kane: { grow: 0, points: 0, glow: "#ff2a2a" },
+export const ROLE_RULES: Record<Role, { grow: number; points: number; glow: string; label: string }> = {
+    person: { grow: 1, points: 100, glow: "#f5b301", label: "Human" },
+    grow: { grow: 3, points: 250, glow: "#3dff7a", label: "Growing child" },
+    shrink: { grow: -3, points: 0, glow: "#2f9bff", label: "Shrinking child" },
+    kane: { grow: 0, points: 0, glow: "#ff2a2a", label: "Kane" },
 }

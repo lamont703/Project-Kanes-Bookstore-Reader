@@ -8,8 +8,9 @@
  * in `step`.
  *
  * Ways to lose a life: eat Kane, hit the edge of the field, or bite your own
- * tail. Ways to change length: people (+), children (++, but they vanish if
- * you are slow), Spirits (−).
+ * tail. Ways to change length: humans (+1), Kane's growing children (+3, but
+ * they run off if you are slow) and his shrinking children (−3, never below
+ * the minimum length).
  */
 
 import { CHARACTERS, ROLE_RULES, type Character, type Role } from "./characters"
@@ -21,9 +22,9 @@ const START_LENGTH = 4
 const MIN_LENGTH = 3
 const START_LIVES = 3
 const EXTRA_LIFE_EVERY = 10_000
-/** Eats (of people or children) needed to clear a level. */
+/** Eats (of humans or growing children) needed to clear a level. */
 const EATS_PER_LEVEL = 8
-/** How long a child stays on the field before running off, in ticks. */
+/** How long a growing child stays on the field before running off, in ticks. */
 const CHILD_LIFETIME = 70
 /** Ticks the "ready" pause lasts after a life is lost. */
 const READY_TICKS = 12
@@ -39,7 +40,7 @@ export interface Point {
 export interface Token extends Point {
     key: number
     character: Character
-    /** Tick on which a child runs off. Undefined for everyone else. */
+    /** Tick on which a growing child runs off. Undefined for everyone else. */
     expiresAt?: number
 }
 
@@ -52,7 +53,7 @@ export interface Popup extends Point {
 }
 
 /** Things that happened this tick, for sound effects. */
-export type GameEvent = "eat" | "child" | "spirit" | "kane" | "crash" | "levelup" | "extralife" | "gameover"
+export type GameEvent = "eat" | "grow" | "shrink" | "kane" | "crash" | "levelup" | "extralife" | "gameover"
 
 export interface GameState {
     phase: Phase
@@ -169,34 +170,37 @@ function spawn(state: GameState, role: Role): void {
         ...cell,
         key: state.nextKey++,
         character: pick(pool),
-        expiresAt: role === "child" ? state.tick + CHILD_LIFETIME : undefined,
+        expiresAt: role === "grow" ? state.tick + CHILD_LIFETIME : undefined,
     })
 }
 
 const countOf = (state: GameState, role: Role) => state.tokens.filter((t) => t.character.role === role).length
 
-/** Targets per role on the field at the current level. */
+/**
+ * Targets per role on the field at the current level: more of Kane's children
+ * appear as the levels go up, and Kane starts wandering from level 3.
+ */
 function targets(level: number): Record<Role, number> {
     return {
         person: 3,
-        child: Math.min(1 + Math.floor(level / 3), 3),
-        spirit: Math.min(1 + Math.floor(level / 2), 5),
+        grow: Math.min(1 + Math.floor(level / 3), 3),
+        shrink: Math.min(1 + Math.floor(level / 2), 5),
         kane: level >= 5 ? 2 : 1,
     }
 }
 
-/** Top the field up. Children trickle in at random rather than all at once. */
+/** Top the field up. Growing children trickle in at random rather than all at once. */
 function fillField(state: GameState): void {
     const want = targets(state.level)
-    for (const role of ["kane", "person", "spirit"] as Role[]) {
+    for (const role of ["kane", "person", "shrink"] as Role[]) {
         while (countOf(state, role) < want[role]) {
             const before = state.tokens.length
             spawn(state, role)
             if (state.tokens.length === before) break
         }
     }
-    if (countOf(state, "child") < want.child && (state.tokens.length === 0 || Math.random() < 1 / 25)) {
-        spawn(state, "child")
+    if (countOf(state, "grow") < want.grow && (state.tokens.length === 0 || Math.random() < 1 / 25)) {
+        spawn(state, "grow")
     }
 }
 
@@ -242,7 +246,7 @@ function loseLife(state: GameState, at: Point, cause: GameEvent): void {
 /** Advance one tick. Mutates `state`; the caller reads `state.events` afterwards. */
 export function step(state: GameState): void {
     state.events = []
-    // The clock stops while paused, so a child's timer does not run out
+    // The clock stops while paused, so a growing child's timer does not run out
     // behind the pause screen.
     if (state.phase === "paused" || state.phase === "title" || state.phase === "gameover") return
     state.tick++
@@ -307,17 +311,17 @@ export function step(state: GameState): void {
             return
         }
 
-        if (role === "spirit") {
-            state.events.push("spirit")
+        if (role === "shrink") {
+            state.events.push("shrink")
             // Shrink now rather than over the next few ticks, so it reads as a hit.
             const remove = Math.min(-rule.grow, state.snake.length - MIN_LENGTH)
             if (remove > 0) state.snake.splice(state.snake.length - remove, remove)
             popup(state, head, `${rule.grow} LENGTH`, rule.glow)
         } else {
-            state.events.push(role === "child" ? "child" : "eat")
+            state.events.push(role === "grow" ? "grow" : "eat")
             state.pendingGrow += rule.grow
-            addScore(state, rule.points * state.level)
-            popup(state, head, `+${rule.points * state.level}`, rule.glow)
+            addScore(state, rule.points)
+            popup(state, head, `+${rule.points}`, rule.glow)
 
             state.eatenThisLevel++
             if (state.eatenThisLevel >= EATS_PER_LEVEL) {
