@@ -16,6 +16,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Play, Volume2, Volume
 
 import { cn } from "@/lib/utils"
 import { GameStage, useGameStage } from "../game-stage"
+import { PostScore } from "../leaderboard"
 import { CHARACTERS, ROLE_RULES, type Role } from "./characters"
 import {
     COLS,
@@ -522,7 +523,10 @@ export function SnakedOutGame() {
     })
     const enterStage = stage.enter
 
+    // When the current run began, for the leaderboard.
+    const startedAt = React.useRef(0)
     const begin = React.useCallback(() => {
+        startedAt.current = Date.now()
         stateRef.current = start(stateRef.current)
         syncHud()
         enterStage()
@@ -758,6 +762,11 @@ export function SnakedOutGame() {
                             <p className="text-2xl text-red-500 [text-shadow:0_0_12px_#f00]">Game over</p>
                             <p className="text-sm text-zinc-100">Score {pad(hud.score)}</p>
                             {hud.score > 0 && hud.score >= hud.highScore && <p className="text-xs text-lime-300">New high score!</p>}
+                            {hud.score > 0 && (
+                                <PostScore
+                                    run={{ game: "snaked-out", score: hud.score, level: hud.level, seconds: Math.round((Date.now() - startedAt.current) / 1000) }}
+                                />
+                            )}
                             <StartButton onClick={begin}>Play again</StartButton>
                         </Overlay>
                     )}

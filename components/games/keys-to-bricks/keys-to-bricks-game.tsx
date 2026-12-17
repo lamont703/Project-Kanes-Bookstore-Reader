@@ -16,6 +16,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ChevronsDown, Pause, Play, RotateCw, 
 
 import { cn } from "@/lib/utils"
 import { GameStage, useGameStage } from "../game-stage"
+import { PostScore } from "../leaderboard"
 import {
     HEIGHT,
     PIECES,
@@ -207,7 +208,10 @@ export function KeysToBricksGame() {
     })
     const enterStage = stage.enter
 
+    // When the current run began, for the leaderboard.
+    const startedAt = React.useRef(0)
     const begin = React.useCallback(() => {
+        startedAt.current = Date.now()
         stateRef.current = start(stateRef.current)
         sync()
         enterStage()
@@ -492,6 +496,17 @@ export function KeysToBricksGame() {
                                     {hud.score} points · {hud.lines} lines
                                 </p>
                                 {hud.score > 0 && hud.score >= hud.highScore && <p className="text-xs text-lime-300">New best!</p>}
+                                {hud.score > 0 && (
+                                    <PostScore
+                                        run={{
+                                            game: "keys-to-bricks",
+                                            score: hud.score,
+                                            level: hud.level,
+                                            moves: hud.lines,
+                                            seconds: Math.round((Date.now() - startedAt.current) / 1000),
+                                        }}
+                                    />
+                                )}
                                 <GoldButton onClick={begin}>Play again</GoldButton>
                             </Overlay>
                         )}

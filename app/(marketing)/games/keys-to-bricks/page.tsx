@@ -3,6 +3,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
+import { Leaderboard } from "@/components/games/leaderboard"
 import { KeysToBricksGame } from "@/components/games/keys-to-bricks/keys-to-bricks-game"
 import { canonicalUrl } from "@/lib/hosts"
 
@@ -34,6 +35,7 @@ export default function KeysToBricksPage() {
                 />
             </div>
             <KeysToBricksGame />
+            <Leaderboard game="keys-to-bricks" className="mt-8" />
         </div>
     )
 }

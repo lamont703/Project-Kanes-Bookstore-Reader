@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Press_Start_2P } from "next/font/google"
 import { ArrowLeft } from "lucide-react"
 
+import { Leaderboard } from "@/components/games/leaderboard"
 import { SnakedOutGame } from "@/components/games/snaked-out/snaked-out-game"
 import { canonicalUrl } from "@/lib/hosts"
 
@@ -29,6 +30,7 @@ export default function SnakedOutPage() {
                 </Link>
             </div>
             <SnakedOutGame />
+            <Leaderboard game="snaked-out" className="mt-8 font-sans" />
         </div>
     )
 }

@@ -23,6 +23,7 @@ import { Maximize2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { GameStage, useGameStage } from "../game-stage"
+import { PostScore } from "../leaderboard"
 import {
     autoTarget,
     canFinish,
@@ -471,6 +472,9 @@ export function SolitaireGame() {
                         <p className="text-amber-100">
                             Score {state.score} · {state.moves} moves · {formatTime(seconds)}
                         </p>
+                        <PostScore
+                            run={{ game: "solitaire", score: state.score, seconds, moves: state.moves, drawCount: state.drawCount }}
+                        />
                         <Plaque onClick={() => startGame(newSeed(), drawCount)}>New game</Plaque>
                     </div>
                 )}

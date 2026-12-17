@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
+import { Leaderboard } from "@/components/games/leaderboard"
 import { SolitaireGame, SolitaireLogo } from "@/components/games/solitaire/solitaire-game"
 import { canonicalUrl } from "@/lib/hosts"
 
@@ -30,6 +31,7 @@ export default function SolitairePage() {
                 Drag cards to move them, or tap a card to send it to the best spot. Build the four suits up from Ace to
                 King to win.
             </p>
+            <Leaderboard game="solitaire" className="mt-8" />
         </div>
     )
 }
