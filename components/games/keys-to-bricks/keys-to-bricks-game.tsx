@@ -4,9 +4,10 @@
  * Kane's Keys to Bricks — the playable game.
  *
  * Rules live in ./engine.ts. This file draws the field, runs the clock and
- * turns input into engine calls. The look follows the client's design sheet
- * (design/games/block-puzzle/IMG_0358.png): black brick wall, gold frame and
- * the gold-masked face on every block.
+ * turns input into engine calls. The look follows the client's art in
+ * design/games/block-puzzle: black brick wall, KD's diamond frame around the
+ * field, and the pearl mask on black and gold marble on every block. The web
+ * versions are built by scripts/build-game-art.mjs.
  */
 
 import * as React from "react"
@@ -37,7 +38,9 @@ import {
 
 const HIGH_SCORE_KEY = "keys-to-bricks:high-score"
 const MUTE_KEY = "keys-to-bricks:muted"
-const TILE = "/games/keys-to-bricks/tile.webp"
+const TILE = "/games/keys-to-bricks/brick.webp"
+/** Thickness of the diamond frame in cells. The frame image is drawn to this. */
+const FRAME = 0.5
 
 const BRICK_WALL: React.CSSProperties = {
     backgroundColor: "#0c0c0d",
@@ -228,14 +231,15 @@ export function KeysToBricksGame() {
 
         const resize = () => {
             const dpr = window.devicePixelRatio || 1
-            // The space less the gold frame (4px border each side). Whole-pixel
-            // cells, and the frame hugs the canvas, so the bottom row always sits
-            // on the frame instead of above a leftover strip.
-            cell = Math.max(12, Math.floor(Math.min((field.clientWidth - 8) / WIDTH, (field.clientHeight - 8) / HEIGHT)))
+            // The space less the diamond frame on each side. Whole-pixel cells,
+            // and the frame hugs the canvas, so the bottom row always sits on the
+            // frame instead of above a leftover strip.
+            cell = Math.max(12, Math.floor(Math.min(field.clientWidth / (WIDTH + FRAME * 2), field.clientHeight / (HEIGHT + FRAME * 2))))
             const w = cell * WIDTH
             const h = cell * HEIGHT
             canvas.style.width = `${w}px`
             canvas.style.height = `${h}px`
+            canvas.parentElement!.style.margin = `${cell * FRAME}px`
             canvas.width = Math.round(w * dpr)
             canvas.height = Math.round(h * dpr)
             g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -443,9 +447,26 @@ export function KeysToBricksGame() {
                                 : "max-w-[min(340px,calc((100svh-300px)/2))] sm:max-w-[min(340px,calc((100svh-240px)/2))]",
                         )}
                     >
-                    {/* The frame is exactly the canvas plus its border. */}
-                    <div className="relative overflow-hidden rounded-md border-4 border-[#d4a537] bg-black/85 shadow-[0_0_20px_rgba(212,165,55,0.45),inset_0_0_30px_rgba(0,0,0,0.9)]">
+                    {/* This box is exactly the canvas; the frame lies around it, in
+                        the margin that resize() leaves. */}
+                    <div className="relative bg-black/90 shadow-[0_0_30px_rgba(212,165,55,0.45)]">
                         <canvas ref={canvasRef} className="block" aria-label="Keys to Bricks playing field" />
+
+                        <Image
+                            src="/games/keys-to-bricks/frame.webp"
+                            alt=""
+                            width={880}
+                            height={1680}
+                            unoptimized
+                            priority
+                            className="pointer-events-none absolute z-10 max-w-none"
+                            style={{
+                                left: `${(-FRAME / WIDTH) * 100}%`,
+                                top: `${(-FRAME / HEIGHT) * 100}%`,
+                                width: `${(1 + (FRAME * 2) / WIDTH) * 100}%`,
+                                height: `${(1 + (FRAME * 2) / HEIGHT) * 100}%`,
+                            }}
+                        />
 
                         {hud.phase === "title" && (
                             <Overlay>

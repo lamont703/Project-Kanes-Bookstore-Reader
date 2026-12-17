@@ -36,7 +36,7 @@ export const GAMES: GameEntry[] = [
         tagline: "Card game",
         description:
             "Classic solitaire on Kane's table, with a deck full of faces from Kane's World. Build all four suits from Ace to King.",
-        image: "/games/solitaire/cover.webp",
+        image: "/games/solitaire/cover-2.webp",
         href: "/games/solitaire",
     },
     {
@@ -45,7 +45,7 @@ export const GAMES: GameEntry[] = [
         tagline: "Puzzle",
         description:
             "Twelve kinds of brick, falling faster every level. Turn them, stack them and clear the lines before the wall reaches the top.",
-        image: "/games/keys-to-bricks/cover.webp",
+        image: "/games/keys-to-bricks/cover-2.webp",
         href: "/games/keys-to-bricks",
     },
 ]

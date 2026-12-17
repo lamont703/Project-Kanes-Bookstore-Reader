@@ -23,7 +23,7 @@ export default function SolitairePage() {
                 </Link>
             </div>
             <div className="mb-4 flex justify-center">
-                <SolitaireLogo className="h-auto w-64 sm:w-80" />
+                <SolitaireLogo className="h-auto w-56 sm:w-72" />
             </div>
             <SolitaireGame />
             <p className="mx-auto mt-6 max-w-5xl text-center text-sm text-muted-foreground">

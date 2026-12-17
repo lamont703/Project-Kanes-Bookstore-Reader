@@ -4,10 +4,11 @@
  * Kane's Solitaire — the playable game.
  *
  * Rules live in ./engine.ts. This file draws the table and turns pointer input
- * into engine calls. The look follows the client's mockup
- * (design/games/solitaire/IMG_0357.png): a weathered wooden table, parchment
- * cards with character portraits, the cosmic card back, dark foundation slots
- * with gold suits, and New Game / Restart / Undo / Hint plaques underneath.
+ * into engine calls. The layout follows the client's mockup
+ * (design/games/solitaire/IMG_0357.png): dark foundation slots with gold suits
+ * and New Game / Restart / Undo / Hint plaques underneath. The deck, card back,
+ * table and logo are KD's finished art, built for the web by
+ * scripts/build-game-art.mjs.
  *
  * Moving cards: drag them, or tap one to send it to the best place (home to
  * its foundation first, otherwise the first column that takes it). Tapping
@@ -29,7 +30,6 @@ import {
     draw,
     finishStep,
     hint as findHint,
-    isRed,
     isWon,
     liftable,
     move,
@@ -47,21 +47,16 @@ const SUIT_GLYPH: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣
 const SUIT_NAME: Record<Suit, string> = { S: "spades", H: "hearts", D: "diamonds", C: "clubs" }
 const RANK_NAME = ["", "Ace", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King"]
 
-/**
- * Ranks that have a character portrait in the concept art. The same portrait
- * is used for all four suits of a rank until the client supplies a full deck;
- * the other ranks get a large suit symbol, like the Ace in the mockup.
- */
-const PORTRAIT_RANKS = new Set([7, 8, 9, 10, 11, 12, 13])
-const portraitSrc = (rank: number) => `/games/solitaire/cards/${rankLabel(rank)}.webp`
+/** KD's deck: one finished picture per card, named rank then suit ("10H"). */
+const DECK = "/games/solitaire/deck"
+const BACK = `${DECK}/back.webp`
+const cardSrc = (c: Pick<Card, "rank" | "suit">) => `${DECK}/${rankLabel(c.rank)}${c.suit}.webp`
 
-const WOOD: React.CSSProperties = {
-    backgroundColor: "#4a2e1b",
-    backgroundImage: [
-        "repeating-linear-gradient(180deg, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 46px, rgba(0,0,0,0.45) 47px, rgba(0,0,0,0.45) 49px)",
-        "repeating-linear-gradient(90deg, rgba(255,220,170,0.05) 0px, rgba(0,0,0,0.06) 3px, rgba(255,220,170,0.03) 7px, rgba(0,0,0,0.08) 13px)",
-        "radial-gradient(ellipse at 50% 30%, #6b4428 0%, #3d2414 80%)",
-    ].join(","),
+/** The lid of KD's wooden crate, over a plain brown while it loads. */
+const TABLE: React.CSSProperties = {
+    backgroundColor: "#4a2211",
+    backgroundImage: "linear-gradient(rgba(20,8,2,0.3), rgba(20,8,2,0.3)), url(/games/solitaire/table.webp)",
+    backgroundSize: "100% 100%",
 }
 
 const label = (c: Card) => `${RANK_NAME[c.rank]} of ${SUIT_NAME[c.suit]}`
@@ -69,60 +64,22 @@ const pileKey = (p: Pile) => (p.kind === "tableau" ? `t${p.index}` : p.kind === 
 
 // ----------------------------------------------------------------- cards
 
-function CardFace({ card }: { card: Card }) {
-    const color = isRed(card.suit) ? "text-[#b3121b]" : "text-[#161616]"
-    const glyph = SUIT_GLYPH[card.suit]
-    const portrait = PORTRAIT_RANKS.has(card.rank)
+const CARD_SHAPE = "absolute inset-0 overflow-hidden rounded-[7%/4.67%] shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
 
+function CardFace({ card }: { card: Card }) {
     return (
-        <div
-            className="absolute inset-0 overflow-hidden rounded-[8%/6%] border border-black/40 shadow-[0_2px_6px_rgba(0,0,0,0.5)]"
-            style={{ background: "radial-gradient(ellipse at 50% 40%, #f7ead0 0%, #ead3a6 70%, #c9a46c 100%)" }}
-        >
-            {portrait ? (
-                <>
-                    {/* Slightly oversized so the slivers of table at the edges of
-                        the crop fall outside the card. */}
-                    <Image src={portraitSrc(card.rank)} alt="" fill sizes="120px" className="scale-[1.06] object-cover" draggable={false} />
-                    {/* Our own index, on parchment, over the portrait's original one:
-                        the art comes from one specific card, so its printed suit is
-                        wrong for the other three. */}
-                    <div
-                        className={cn("absolute left-0 top-0 flex w-[36%] flex-col items-center rounded-br-[35%] pb-[6%] pt-[3%] leading-none", color)}
-                        style={{ background: "radial-gradient(ellipse at 30% 30%, #f6e8cc 55%, #ead3a6 100%)" }}
-                    >
-                        <span className="font-serif text-[calc(var(--cw)*0.24)] font-bold tracking-tighter">{rankLabel(card.rank)}</span>
-                        <span className="text-[calc(var(--cw)*0.22)]">{glyph}</span>
-                    </div>
-                    <div
-                        className={cn("absolute right-0 top-0 flex w-[38%] justify-center rounded-bl-[40%] pb-[6%] pl-[6%] pt-[3%] leading-none", color)}
-                        style={{ background: "radial-gradient(ellipse at 70% 30%, #f6e8cc 55%, #ead3a6 100%)" }}
-                    >
-                        <span className="text-[calc(var(--cw)*0.24)]">{glyph}</span>
-                    </div>
-                </>
-            ) : (
-                <>
-                    <div className={cn("absolute left-[6%] top-[3%] flex flex-col items-center leading-none", color)}>
-                        <span className="font-serif text-[calc(var(--cw)*0.24)] font-bold tracking-tighter">{rankLabel(card.rank)}</span>
-                        <span className="text-[calc(var(--cw)*0.2)]">{glyph}</span>
-                    </div>
-                    <div
-                        className={cn("absolute inset-0 flex items-center justify-center pt-[12%] text-[calc(var(--cw)*0.62)] leading-none", color)}
-                        style={{ textShadow: "0 0 1px #8a6a2a, 0 1px 0 #c99a3c" }}
-                    >
-                        {glyph}
-                    </div>
-                </>
-            )}
+        <div className={cn(CARD_SHAPE, "bg-[#f3e2bd]")}>
+            {/* Served as built (already card sized), so the preloaded file is the
+                one that shows and a card never turns over blank. */}
+            <Image src={cardSrc(card)} alt="" fill unoptimized loading="eager" draggable={false} />
         </div>
     )
 }
 
 function CardBack() {
     return (
-        <div className="absolute inset-0 overflow-hidden rounded-[8%/6%] border border-black/60 bg-[#120a24] shadow-[0_2px_6px_rgba(0,0,0,0.5)]">
-            <Image src="/games/solitaire/cards/back.webp" alt="" fill sizes="120px" className="object-cover" draggable={false} />
+        <div className={cn(CARD_SHAPE, "bg-[#120a24]")}>
+            <Image src={BACK} alt="" fill unoptimized loading="eager" draggable={false} />
         </div>
     )
 }
@@ -131,7 +88,7 @@ function Slot({ children, className }: { children?: React.ReactNode; className?:
     return (
         <div
             className={cn(
-                "absolute inset-0 flex items-center justify-center rounded-[8%/6%] border-2 border-[#c9952f]/80 bg-[#1b1410]/85 text-[calc(var(--cw)*0.42)] text-[#e0a93a] shadow-[inset_0_0_10px_rgba(0,0,0,0.7)]",
+                "absolute inset-0 flex items-center justify-center rounded-[7%/4.67%] border-2 border-[#c9952f]/80 bg-[#1b1410]/85 text-[calc(var(--cw)*0.42)] text-[#e0a93a] shadow-[inset_0_0_10px_rgba(0,0,0,0.7)]",
                 className,
             )}
         >
@@ -192,6 +149,17 @@ export function SolitaireGame() {
     }, [])
 
     React.useEffect(() => startGame(newSeed(), 1), [startGame])
+
+    // Fetch the whole deck up front and hold on to it, so cards turn over at once.
+    const deckRef = React.useRef<HTMLImageElement[]>([])
+    React.useEffect(() => {
+        const faces = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => cardSrc({ suit, rank: i + 1 })))
+        deckRef.current = [BACK, ...faces].map((src) => {
+            const img = new window.Image()
+            img.src = src
+            return img
+        })
+    }, [])
 
     // Card width from the table's inner width: 7 columns and 6 gaps of 12% of
     // a card. Re-run once the deal exists, because the table is not rendered
@@ -331,13 +299,14 @@ export function SolitaireGame() {
     }
 
     if (!state) {
-        return <div className="mx-auto aspect-[16/10] max-w-5xl animate-pulse rounded-2xl" style={WOOD} />
+        return <div className="mx-auto aspect-[16/10] max-w-5xl animate-pulse rounded-2xl" style={TABLE} />
     }
 
-    const ch = Math.round(cw * 1.4)
+    const ch = Math.round(cw * 1.5)
     const gap = Math.round(cw * 0.12)
     const downStep = Math.round(ch * 0.1)
-    const upStep = Math.round(ch * 0.27)
+    // Enough of a covered card to show its rank and suit.
+    const upStep = Math.round(ch * 0.31)
 
     const isDragged = (pile: Pile, index: number) =>
         !!drag?.active && pileKey(drag.from) === pileKey(pile) && index >= drag.index
@@ -418,7 +387,7 @@ export function SolitaireGame() {
 
             <div
                 className="relative rounded-2xl border-4 border-[#2a170c] p-3 shadow-[0_10px_40px_rgba(0,0,0,0.7),inset_0_0_60px_rgba(0,0,0,0.6)] sm:p-5"
-                style={WOOD}
+                style={TABLE}
             >
                 <div ref={boardRef}>
                 {/* Top row: stock, waste, gap, four foundations */}
@@ -547,18 +516,15 @@ function Plaque({ onClick, disabled, children }: { onClick: () => void; disabled
     )
 }
 
-/** The logo from the concept art, for the page header. */
+/** KD's logo, for the page header. */
 export function SolitaireLogo({ className }: { className?: string }) {
     return (
         <Image
-            src="/games/solitaire/logo.webp"
+            src="/games/solitaire/title.webp"
             alt="Kane's Solitaire"
-            width={500}
-            height={196}
+            width={900}
+            height={525}
             className={className}
-            // The crop carries a patch of the mockup's night sky; fade its edges
-            // into the page rather than showing a hard rectangle.
-            style={{ maskImage: "radial-gradient(ellipse 62% 64% at 50% 50%, #000 70%, transparent 100%)" }}
             priority
         />
     )

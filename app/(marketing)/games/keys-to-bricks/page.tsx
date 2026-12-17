@@ -25,11 +25,11 @@ export default function KeysToBricksPage() {
             </div>
             <div className="mb-4 flex justify-center">
                 <Image
-                    src="/games/keys-to-bricks/logo.webp"
+                    src="/games/keys-to-bricks/title.webp"
                     alt="Kane's Keys to Bricks"
-                    width={1185}
-                    height={155}
-                    className="h-auto w-full max-w-xl"
+                    width={900}
+                    height={560}
+                    className="h-auto w-56 sm:w-72"
                     priority
                 />
             </div>
