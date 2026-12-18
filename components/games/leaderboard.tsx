@@ -22,6 +22,7 @@ import { useAuth } from "@/context/auth-context"
 import {
     BOARD_PERIODS,
     BOARDS,
+    PERIOD_PHRASE,
     formatClock,
     getBoard,
     getUsername,
@@ -32,13 +33,16 @@ import {
     type Board,
     type BoardEntry,
     type BoardPeriod,
+    type DrawCount,
     type GameSlug,
     type PostResult,
     type Run,
 } from "@/lib/leaderboards"
 
-/** Tells every board on the page to reload after a post. */
+/** Tells every board on the page to reload after a post; detail is the Run. */
 const POSTED_EVENT = "komet-arcade:posted"
+/** Tells every board and post box the username changed; detail is the name. */
+const RENAMED_EVENT = "komet-arcade:renamed"
 
 /** The player's username, loaded once they are signed in. */
 function useUsername() {
@@ -56,6 +60,11 @@ function useUsername() {
             live = false
         }
     }, [user, isReady])
+    React.useEffect(() => {
+        const onRename = (e: Event) => setName((e as CustomEvent<string>).detail)
+        window.addEventListener(RENAMED_EVENT, onRename)
+        return () => window.removeEventListener(RENAMED_EVENT, onRename)
+    }, [])
     return { signedIn: !!user, ready: isReady && name !== undefined, name: name ?? null, setName }
 }
 
@@ -64,6 +73,9 @@ function describe(run: Run) {
         ? `${formatClock(run.seconds)}${run.moves ? ` · ${run.moves} moves` : ""}`
         : `${run.score.toLocaleString()} points`
 }
+
+/** "Draw 3" for a Solitaire run, which has a board of its own. */
+const drawLabel = (run: Run) => (run.game === "solitaire" ? `Draw ${run.drawCount === 3 ? 3 : 1}` : "")
 
 // -------------------------------------------------------------- posting
 
@@ -94,7 +106,7 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
         if (!res.ok) return setError(res.error ?? "That didn't post. Try again.")
         pendingRun.clear()
         setResult(res)
-        window.dispatchEvent(new Event(POSTED_EVENT))
+        window.dispatchEvent(new CustomEvent<Run>(POSTED_EVENT, { detail: run }))
     }
 
     const chooseAndPost = async (e: React.FormEvent) => {
@@ -106,6 +118,7 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
         setBusy(false)
         if (!res.ok) return setError(res.error ?? "That username can't be used.")
         setName(draft.trim())
+        window.dispatchEvent(new CustomEvent<string>(RENAMED_EVENT, { detail: draft.trim() }))
         await post(draft.trim())
     }
 
@@ -119,6 +132,7 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
                 <p className="font-semibold text-amber-300">Posted to the leaderboard!</p>
                 <p className="mt-1 text-zinc-300">
                     {result.rank ? `#${result.rank} this week` : "On the board"}
+                    {drawLabel(run) ? ` · ${drawLabel(run)}` : ""}
                     {result.personalBest ? " · new personal best" : ""}
                 </p>
             </div>
@@ -219,28 +233,159 @@ function Row({ entry, time }: { entry: BoardEntry; time: boolean }) {
     )
 }
 
+/** The signed-in player's name under the board, and the form to change it. */
+function YourUsername({ name, setName }: { name: string; setName: (n: string) => void }) {
+    const [editing, setEditing] = React.useState(false)
+    const [draft, setDraft] = React.useState(name)
+    const [busy, setBusy] = React.useState(false)
+    const [error, setError] = React.useState<string | null>(null)
+
+    const save = async (e: React.FormEvent) => {
+        e.preventDefault()
+        const next = draft.trim()
+        if (next === name) return setEditing(false)
+        const problem = usernameProblem(next)
+        if (problem) return setError(problem)
+        setBusy(true)
+        const res = await setUsername(next)
+        setBusy(false)
+        if (!res.ok) return setError(res.error ?? "That username can't be used.")
+        setName(next)
+        setEditing(false)
+        window.dispatchEvent(new CustomEvent<string>(RENAMED_EVENT, { detail: next }))
+    }
+
+    if (!editing) {
+        return (
+            <p className="mt-4 text-center text-xs text-zinc-400">
+                You post as <span className="text-zinc-200">{name}</span> ·{" "}
+                <button
+                    type="button"
+                    onClick={() => {
+                        setDraft(name)
+                        setError(null)
+                        setEditing(true)
+                    }}
+                    className="text-amber-300 underline-offset-2 hover:underline"
+                >
+                    Change username
+                </button>
+            </p>
+        )
+    }
+
+    return (
+        <form onSubmit={save} className="mx-auto mt-4 max-w-xs text-center text-xs">
+            <label htmlFor="arcade-rename" className="block text-zinc-300">
+                New username
+            </label>
+            <div className="mt-2 flex gap-1.5">
+                <input
+                    id="arcade-rename"
+                    value={draft}
+                    onChange={(e) => {
+                        setDraft(e.target.value)
+                        setError(null)
+                    }}
+                    maxLength={20}
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoFocus
+                    onKeyDown={(e) => {
+                        e.stopPropagation()
+                        if (e.key === "Escape") setEditing(false)
+                    }}
+                    className="min-w-0 flex-1 rounded-md border border-white/25 bg-black/70 px-2 py-1.5 text-zinc-100 focus:border-amber-300 focus:outline-none"
+                />
+                <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-md bg-amber-400 px-3 py-1.5 font-semibold text-black hover:bg-amber-300 disabled:opacity-50"
+                >
+                    Save
+                </button>
+                <button type="button" onClick={() => setEditing(false)} className="rounded-md px-2 py-1.5 text-zinc-300 hover:text-white">
+                    Cancel
+                </button>
+            </div>
+            <p className={cn("mt-1.5 text-[10px]", error ? "text-red-400" : "text-zinc-400")}>
+                {error ?? "Your scores move to the new name, on every board."}
+            </p>
+        </form>
+    )
+}
+
+function Tabs<T extends string | number>({
+    label,
+    options,
+    value,
+    onChange,
+}: {
+    label: string
+    options: { id: T; label: string }[]
+    value: T
+    onChange: (v: T) => void
+}) {
+    return (
+        <div role="tablist" aria-label={label} className="flex rounded-full border border-white/15 p-0.5 text-xs">
+            {options.map((o) => (
+                <button
+                    key={o.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={value === o.id}
+                    onClick={() => onChange(o.id)}
+                    className={cn(
+                        "whitespace-nowrap rounded-full px-3 py-1 transition-colors",
+                        value === o.id ? "bg-amber-400 font-semibold text-black" : "text-zinc-300 hover:text-white",
+                    )}
+                >
+                    {o.label}
+                </button>
+            ))}
+        </div>
+    )
+}
+
+const DRAWS: { id: DrawCount; label: string }[] = [
+    { id: 1, label: "Draw 1" },
+    { id: 3, label: "Draw 3" },
+]
+
 export function Leaderboard({ game, className }: { game: GameSlug; className?: string }) {
     const pathname = usePathname()
     const time = BOARDS[game].rankBy === "time"
-    const { signedIn, ready } = useUsername()
+    const solitaire = game === "solitaire"
+    const { signedIn, ready, name, setName } = useUsername()
     const [period, setPeriod] = React.useState<BoardPeriod>("week")
+    const [draw, setDraw] = React.useState<DrawCount>(1)
     const [board, setBoard] = React.useState<Board | null>(null)
     const [pending, setPending] = React.useState<Run | null>(null)
 
     // The username is read fresh each time: a post may have just chosen it.
     const load = React.useCallback(async () => {
         const me = signedIn ? await getUsername() : null
-        setBoard(await getBoard(game, period, me))
-    }, [game, period, signedIn])
+        setBoard(await getBoard(game, period, me, solitaire ? draw : undefined))
+    }, [game, period, draw, solitaire, signedIn])
 
     React.useEffect(() => {
         if (ready) load()
     }, [ready, load])
 
+    // After a post, show the board it went to (a Draw 3 win shows Draw 3).
     React.useEffect(() => {
-        window.addEventListener(POSTED_EVENT, load)
-        return () => window.removeEventListener(POSTED_EVENT, load)
-    }, [load])
+        const onPosted = (e: Event) => {
+            const run = (e as CustomEvent<Run>).detail
+            if (solitaire && run?.game === "solitaire" && (run.drawCount === 3 ? 3 : 1) !== draw) setDraw(run.drawCount === 3 ? 3 : 1)
+            else load()
+        }
+        window.addEventListener(POSTED_EVENT, onPosted)
+        window.addEventListener(RENAMED_EVENT, load)
+        return () => {
+            window.removeEventListener(POSTED_EVENT, onPosted)
+            window.removeEventListener(RENAMED_EVENT, load)
+        }
+    }, [load, solitaire, draw])
 
     // Back from signing in with a run still to post.
     React.useEffect(() => {
@@ -257,27 +402,16 @@ export function Leaderboard({ game, className }: { game: GameSlug; className?: s
                     <Trophy className="size-5 text-amber-300" aria-hidden="true" />
                     Leaderboard
                 </h2>
-                <div role="tablist" aria-label="Period" className="flex rounded-full border border-white/15 p-0.5 text-xs">
-                    {BOARD_PERIODS.map((p) => (
-                        <button
-                            key={p.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={period === p.id}
-                            onClick={() => setPeriod(p.id)}
-                            className={cn(
-                                "rounded-full px-3 py-1 transition-colors",
-                                period === p.id ? "bg-amber-400 font-semibold text-black" : "text-zinc-300 hover:text-white",
-                            )}
-                        >
-                            {p.label}
-                        </button>
-                    ))}
-                </div>
+                <Tabs label="Period" options={BOARD_PERIODS} value={period} onChange={setPeriod} />
             </div>
-            <p className="mt-1 text-xs text-zinc-400">
-                {time ? "Fastest wins. Fewest moves breaks a tie." : "Highest scores."} One entry per player: their best.
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-zinc-400">
+                    {time ? "Fastest wins. Fewest moves breaks a tie." : "Highest scores."} One entry per player: their best.
+                    {period === "week" && " Starts fresh every Monday at midnight Eastern."}
+                    {period === "month" && " Starts fresh on the 1st at midnight Eastern."}
+                </p>
+                {solitaire && <Tabs label="Draw" options={DRAWS} value={draw} onChange={setDraw} />}
+            </div>
 
             {board?.isSample && (
                 <p className="mt-3 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
@@ -299,7 +433,9 @@ export function Leaderboard({ game, className }: { game: GameSlug; className?: s
                     ))}
                 </ol>
             ) : board.entries.length === 0 ? (
-                <p className="mt-6 text-center text-sm text-zinc-400">No scores yet {period === "week" ? "this week" : ""}. Be the first.</p>
+                <p className="mt-6 text-center text-sm text-zinc-400">
+                    No scores yet{period === "all" ? "" : ` ${PERIOD_PHRASE[period]}`}. Be the first.
+                </p>
             ) : (
                 <ol className="mt-3 space-y-1">
                     {board.entries.map((e) => (
@@ -313,6 +449,8 @@ export function Leaderboard({ game, className }: { game: GameSlug; className?: s
                     )}
                 </ol>
             )}
+
+            {ready && signedIn && name && <YourUsername name={name} setName={setName} />}
 
             {ready && !signedIn && (
                 <p className="mt-4 text-center text-xs text-zinc-400">

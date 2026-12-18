@@ -9,7 +9,7 @@
  */
 
 import { sampleBoard, samplePost, sampleUsername } from "./sample"
-import type { Board, BoardPeriod, GameSlug, PostResult, Run } from "./types"
+import type { Board, BoardPeriod, DrawCount, GameSlug, PostResult, Run } from "./types"
 import { usernameProblem } from "./types"
 
 export * from "./types"
@@ -17,8 +17,9 @@ export * from "./types"
 /** False once the boards read real scores. */
 export const USING_SAMPLE_BOARDS = true
 
-export async function getBoard(game: GameSlug, period: BoardPeriod, me: string | null): Promise<Board> {
-    return sampleBoard(game, period, me)
+/** drawCount picks Solitaire's Draw 1 or Draw 3 board; other games ignore it. */
+export async function getBoard(game: GameSlug, period: BoardPeriod, me: string | null, drawCount?: DrawCount): Promise<Board> {
+    return sampleBoard(game, period, me, 10, drawCount)
 }
 
 /** The signed-in player's username, or null if they have not chosen one yet. */
@@ -26,9 +27,14 @@ export async function getUsername(): Promise<string | null> {
     return sampleUsername.get()
 }
 
+/**
+ * Chooses the username, or changes it (KD: players change it themselves).
+ * A change shows on every board at once, past scores included.
+ */
 export async function setUsername(name: string): Promise<{ ok: boolean; error?: string }> {
     const problem = usernameProblem(name)
     if (problem) return { ok: false, error: problem }
+    if (sampleUsername.taken(name.trim())) return { ok: false, error: "That username is taken." }
     sampleUsername.set(name.trim())
     return { ok: true }
 }

@@ -15,7 +15,7 @@ Status, 2026-12-17: **the screens are built on sample data. Nothing in the datab
 
 | Piece | Where |
 |---|---|
-| Board under each game: This week / All time, top 10, your own row, a "Sample data" banner | `components/games/leaderboard.tsx` (`Leaderboard`) |
+| Board under each game: This week / This month / All time, top 10, your own row, a "Sample data" banner. Solitaire adds Draw 1 / Draw 3. Signed-in players see their username and can change it | `components/games/leaderboard.tsx` (`Leaderboard`) |
 | "Post your score" box on each game-over or win screen | same file (`PostScore`) |
 | Data layer: four functions the screens call | `lib/leaderboards/index.ts` |
 | Generated sample boards, and posts kept in this browser only | `lib/leaderboards/sample.ts` |
@@ -25,7 +25,9 @@ Status, 2026-12-17: **the screens are built on sample data. Nothing in the datab
 2. **Signed in, no username yet:** the player picks one: 3 to 20 letters, numbers or `_`. Because `@` isn't allowed, a username can never be an email address.
 3. **Signed in with a username:** one button posts the score. The player sees their weekly rank and whether it's a personal best.
 
-**How each game ranks:** Snaked Out and Keys to Bricks by highest score. Solitaire counts only wins, ranked by fastest time with fewest moves breaking a tie; Solitaire's points have a ceiling, so they can't separate good players. Each player appears once per board, with their best run.
+**How each game ranks:** Snaked Out and Keys to Bricks by highest score. Solitaire counts only wins, ranked by fastest time with fewest moves breaking a tie; Solitaire's points have a ceiling, so they can't separate good players. Each player appears once per board, with their best run. Solitaire's Draw 1 and Draw 3 are separate boards (KD: Draw 3 is harder).
+
+**Periods:** the week starts Monday at 00:00 Eastern and the month on the 1st at 00:00 Eastern (`periodStart` in `lib/leaderboards/types.ts`). Nothing is deleted at a reset; a board just reads scores posted since its start.
 
 Going live only changes the bodies of the four functions in `lib/leaderboards/index.ts` and sets `USING_SAMPLE_BOARDS = false`. The screens stay the same.
 
@@ -59,7 +61,7 @@ create table public.game_scores (
   hidden     boolean not null default false,   -- admin can hide a cheated score
   created_at timestamptz not null default now()
 );
-create index on public.game_scores (game, created_at desc);
+create index on public.game_scores (game, draw_count, created_at desc);
 
 alter table public.arcade_players enable row level security;
 alter table public.game_scores    enable row level security;
@@ -67,14 +69,23 @@ alter table public.game_scores    enable row level security;
 -- Anyone may read usernames and visible scores.
 create policy "read usernames" on public.arcade_players for select using (true);
 create policy "read scores"    on public.game_scores    for select using (not hidden or is_admin());
--- A player sets their own username once. Changes go through support.
+-- A player chooses their username and may change it (KD, 2026-12-17).
+-- Scores belong to user_id, so a new name shows on every board at once.
 create policy "choose username" on public.arcade_players for insert with check (auth.uid() = user_id);
+create policy "change username" on public.arcade_players for update
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
 -- No insert policy on game_scores: scores arrive only through the post-score
 -- Edge Function (service role), which checks them first.
 create policy "admin manages scores" on public.game_scores for all using (is_admin());
 ```
 
-A view or RPC, `leaderboard(game, period)`, returns the best row per player joined to their username, plus the caller's own rank.
+An RPC, `leaderboard(game, period, draw_count)`, returns the best row per player joined to their username, plus the caller's own rank. `draw_count` is 1 or 3 for Solitaire and null for the others. Period starts, in Eastern time:
+
+```sql
+-- week:  date_trunc('week',  now() at time zone 'America/New_York') at time zone 'America/New_York'
+-- month: date_trunc('month', now() at time zone 'America/New_York') at time zone 'America/New_York'
+-- all:   no filter
+```
 
 ## Posting scores: the `post-score` Edge Function
 
@@ -90,11 +101,14 @@ Stronger anti-cheat would mean replaying the game on the server. That's only wor
 
 - **Privacy policy:** remove "(Planned)" from the leaderboard paragraph in `docs/privacy-policy-draft.md`. Leaderboards need an account, and accounts are for ages 13 and up.
 - **Insights → Games:** report posts per game, new accounts created through "sign in to post", and how many players went on to shop.
-- **Account page:** let players see their username, and ask for it to be changed.
+- **Account page:** also show the username there, with the same Change link as under the boards.
+- **Username changes:** KD set no limit. If renames get abused (for example, to dodge a ban or copy a top player), add a cooldown such as once every 30 days.
 
-## Questions for KD
+## KD's answers (2026-12-17)
 
-1. **Solitaire:** rank by fastest win (as built), or by points? Should Draw 1 and Draw 3 have separate boards? Right now they share one, and Draw 3 is harder.
-2. **Which boards:** This week and All time, as built? Add Today, or a monthly board for future prizes?
-3. **When the week starts:** Monday at midnight Eastern, the same time zone as Insights?
-4. **Changing usernames:** let players change it themselves (for example once a month), or only through support?
+1. **Solitaire:** rank by fastest time, with separate boards for Draw 1 and Draw 3. KD wrote "Draw 2"; Solitaire only has Draw 1 and Draw 3. Built.
+2. **Which boards:** all three: This week, This month and All time. Built.
+3. **Weekly reset:** Monday at midnight Eastern. Built.
+4. **Usernames:** players change it themselves. Built.
+
+Still open from the same email: where to use the Big and Little Joker cards (`IMG_0817`), and whether to add bigger corner numbers to the cards on phones.
