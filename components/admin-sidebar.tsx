@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Home, BookOpen, Users, Calendar, MessageSquare, X, Star, ShoppingBag, Shirt, FileText, BarChart3 } from "lucide-react"
+import { Home, BookOpen, Users, Calendar, MessageSquare, X, Star, ShoppingBag, Shirt, FileText, BarChart3, Gamepad2 } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
@@ -33,6 +33,7 @@ export function AdminSidebar({ onClose, role = "admin" }: AdminSidebarProps) {
     { href: "/admin/book-club", icon: Star, label: "Monthly Selection" },
     { href: "/admin/discussions", icon: MessageSquare, label: "Discussions" },
     { href: "/admin/events", icon: Calendar, label: "Events" },
+    { href: "/admin/games", icon: Gamepad2, label: "Games" },
     { href: "/admin/users", icon: Users, label: "Users" },
   ]
 
