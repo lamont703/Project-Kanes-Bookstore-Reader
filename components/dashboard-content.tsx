@@ -6,6 +6,8 @@ import { LibraryBookCard } from "@/components/library-book-card"
 import { BookOpen, Package, User, CreditCard, ChevronRight, Clock } from "lucide-react"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ArcadeUsername } from "@/components/games/leaderboard"
+import { LIVE_USERNAMES } from "@/lib/leaderboards"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useState, useEffect, useMemo } from "react"
@@ -415,6 +417,15 @@ export function DashboardContent({
                                 </Button>
                             </form>
                         </Card>
+
+                        {LIVE_USERNAMES && (
+                            <>
+                                <h2 className="font-display text-3xl tracking-wider uppercase mb-2 mt-12">Komet Arcade</h2>
+                                <Card className="p-8">
+                                    <ArcadeUsername />
+                                </Card>
+                            </>
+                        )}
 
                         <h2 className="font-display text-3xl tracking-wider uppercase mb-2 mt-12">Transmission Membership</h2>
                         <Card className="p-8 border-primary/20 bg-card/50">

@@ -9,7 +9,7 @@
  * (pendingRun) and offered again when the player comes back.
  *
  * Data comes from lib/leaderboards, which serves sample boards until the
- * scores table exists (docs/leaderboards-plan.md).
+ * scores table exists (docs/games-wiring-plan.md).
  */
 
 import * as React from "react"
@@ -19,6 +19,10 @@ import { Trophy } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/context/auth-context"
+import { useViewAs } from "@/context/view-as-context"
+import { useViewAsGuard } from "@/hooks/use-view-as-guard"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
     BOARD_PERIODS,
     BOARDS,
@@ -55,7 +59,9 @@ function useUsername() {
             return
         }
         let live = true
-        getUsername().then((n) => live && setName(n))
+        getUsername()
+            .catch(() => null)
+            .then((n) => live && setName(n))
         return () => {
             live = false
         }
@@ -86,6 +92,7 @@ const drawLabel = (run: Run) => (run.game === "solitaire" ? `Draw ${run.drawCoun
 export function PostScore({ run, className }: { run: Run; className?: string }) {
     const pathname = usePathname()
     const { signedIn, ready, name, setName } = useUsername()
+    const blockedByViewAs = useViewAsGuard()
     const [draft, setDraft] = React.useState("")
     const [busy, setBusy] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
@@ -99,6 +106,7 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
     }, [key])
 
     const post = async (username: string) => {
+        if (blockedByViewAs("Posting scores is")) return
         setBusy(true)
         setError(null)
         const res = await postScore(run, username)
@@ -111,6 +119,7 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
 
     const chooseAndPost = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (blockedByViewAs("Choosing a username is")) return
         const problem = usernameProblem(draft)
         if (problem) return setError(problem)
         setBusy(true)
@@ -235,6 +244,7 @@ function Row({ entry, time }: { entry: BoardEntry; time: boolean }) {
 
 /** The signed-in player's name under the board, and the form to change it. */
 function YourUsername({ name, setName }: { name: string; setName: (n: string) => void }) {
+    const blockedByViewAs = useViewAsGuard()
     const [editing, setEditing] = React.useState(false)
     const [draft, setDraft] = React.useState(name)
     const [busy, setBusy] = React.useState(false)
@@ -244,6 +254,7 @@ function YourUsername({ name, setName }: { name: string; setName: (n: string) =>
         e.preventDefault()
         const next = draft.trim()
         if (next === name) return setEditing(false)
+        if (blockedByViewAs("Changing the username is")) return
         const problem = usernameProblem(next)
         if (problem) return setError(problem)
         setBusy(true)
@@ -315,6 +326,63 @@ function YourUsername({ name, setName }: { name: string; setName: (n: string) =>
     )
 }
 
+/** Choose or change the username away from a game: the dashboard's Settings tab. */
+export function ArcadeUsername() {
+    const { viewingAs } = useViewAs()
+    const { ready, name, setName } = useUsername()
+    const [draft, setDraft] = React.useState("")
+    const [busy, setBusy] = React.useState(false)
+    const [message, setMessage] = React.useState<{ text: string; error: boolean } | null>(null)
+    React.useEffect(() => setDraft(name ?? ""), [name])
+
+    const save = async (e: React.FormEvent) => {
+        e.preventDefault()
+        const next = draft.trim()
+        if (next === name) return
+        const problem = usernameProblem(next)
+        if (problem) return setMessage({ text: problem, error: true })
+        setBusy(true)
+        const res = await setUsername(next)
+        setBusy(false)
+        if (!res.ok) return setMessage({ text: res.error ?? "That username can't be used.", error: true })
+        setName(next)
+        setMessage({ text: "Username saved.", error: false })
+        window.dispatchEvent(new CustomEvent<string>(RENAMED_EVENT, { detail: next }))
+    }
+
+    // The name read here belongs to the signed-in admin, not the member on screen.
+    if (viewingAs) return <p className="text-sm text-muted-foreground">Usernames are hidden while viewing as a member.</p>
+
+    return (
+        <form onSubmit={save} className="space-y-2">
+            <label htmlFor="settings-username" className="text-sm font-medium">
+                Username
+            </label>
+            <div className="flex max-w-md gap-2">
+                <Input
+                    id="settings-username"
+                    value={draft}
+                    onChange={(e) => {
+                        setDraft(e.target.value)
+                        setMessage(null)
+                    }}
+                    disabled={!ready || busy}
+                    maxLength={20}
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="KometFan"
+                />
+                <Button type="submit" disabled={!ready || busy || !draft.trim() || draft.trim() === name}>
+                    {name ? "Change" : "Save"}
+                </Button>
+            </div>
+            <p role="status" className={cn("text-xs", message?.error ? "text-destructive" : "text-muted-foreground")}>
+                {message?.text ?? "Shown on the game leaderboards instead of your name. Letters, numbers and _ only."}
+            </p>
+        </form>
+    )
+}
+
 function Tabs<T extends string | number>({
     label,
     options,
@@ -360,12 +428,23 @@ export function Leaderboard({ game, className }: { game: GameSlug; className?: s
     const [period, setPeriod] = React.useState<BoardPeriod>("week")
     const [draw, setDraw] = React.useState<DrawCount>(1)
     const [board, setBoard] = React.useState<Board | null>(null)
+    const [failed, setFailed] = React.useState(false)
     const [pending, setPending] = React.useState<Run | null>(null)
 
+    const latest = React.useRef(0)
     // The username is read fresh each time: a post may have just chosen it.
     const load = React.useCallback(async () => {
-        const me = signedIn ? await getUsername() : null
-        setBoard(await getBoard(game, period, me, solitaire ? draw : undefined))
+        const mine = ++latest.current
+        try {
+            const me = signedIn ? await getUsername() : null
+            const next = await getBoard(game, period, me, solitaire ? draw : undefined)
+            // A slower answer for a tab the player has already left.
+            if (mine !== latest.current) return
+            setBoard(next)
+            setFailed(false)
+        } catch {
+            if (mine === latest.current) setFailed(true)
+        }
     }, [game, period, draw, solitaire, signedIn])
 
     React.useEffect(() => {
@@ -426,7 +505,14 @@ export function Leaderboard({ game, className }: { game: GameSlug; className?: s
                 </div>
             )}
 
-            {!board ? (
+            {failed ? (
+                <p className="mt-6 text-center text-sm text-zinc-400" role="status">
+                    The leaderboard didn&apos;t load.{" "}
+                    <button type="button" onClick={load} className="text-amber-300 underline-offset-2 hover:underline">
+                        Try again
+                    </button>
+                </p>
+            ) : !board ? (
                 <ol className="mt-3 space-y-1" aria-hidden="true">
                     {Array.from({ length: 10 }, (_, i) => (
                         <li key={i} className="h-8 animate-pulse rounded-md bg-white/[0.04]" />
