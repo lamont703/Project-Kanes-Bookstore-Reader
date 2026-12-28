@@ -596,7 +596,7 @@ export function SnakedOutGame() {
             const s = stateRef.current
             acc += Math.min(now - last, 250)
             last = now
-            const interval = tickMs(s.level)
+            const interval = tickMs(s.level, s.eatenThisLevel)
             while (acc >= interval) {
                 acc -= interval
                 step(s)
@@ -700,12 +700,14 @@ export function SnakedOutGame() {
                 </div>
             </aside>
 
-            <div
-                className="mx-auto w-full max-w-[560px]"
-                // Full screen: the field shrinks to leave room for the bars and
-                // the d-pad, so nothing is cut off and nothing needs scrolling.
-                style={immersive ? { maxWidth: "min(560px, calc((100dvh - 330px) * 17 / 19 + 8px))" } : undefined}
-            >
+            <div className="mx-auto w-full max-w-[560px]">
+                <div
+                    className="mx-auto"
+                    // Full screen: the field shrinks to leave room for the bars and
+                    // the d-pad, so nothing is cut off and nothing needs scrolling.
+                    // The d-pad sits outside this box, so it keeps the full width.
+                    style={immersive ? { maxWidth: "calc((100dvh - 330px) * 17 / 19 + 8px)" } : undefined}
+                >
                 {/* Top bar (hidden full screen: the bottom bar has the score) */}
                 <div className={cn("mb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2", immersive && "hidden")}>
                     <NeonBox className="text-center">
@@ -795,10 +797,11 @@ export function SnakedOutGame() {
                         <span className="text-[10px] text-zinc-100 sm:text-xs">{pad(hud.score)}</span>
                     </NeonBox>
                 </div>
+                </div>
 
                 {/* Controls */}
-                <div className="mt-4 flex items-center justify-between gap-4">
-                    <div className="flex gap-2">
+                <div className="mt-4 flex items-center justify-between gap-3">
+                    <div className={cn("flex gap-2 pointer-coarse:flex-col", immersive && "flex-col")}>
                         <IconButton onClick={active ? pause : begin} label={hud.phase === "playing" || hud.phase === "ready" ? "Pause" : "Play"}>
                             {hud.phase === "playing" || hud.phase === "ready" ? <Pause className="size-5" /> : <Play className="size-5" />}
                         </IconButton>
@@ -807,8 +810,9 @@ export function SnakedOutGame() {
                         </IconButton>
                     </div>
 
-                    {/* D-pad, for touch screens. Swiping on the field works too. */}
-                    <div className="hidden grid-cols-3 gap-1 pointer-coarse:grid">
+                    {/* D-pad, for touch screens, and for a narrow desktop window once the
+                        game is full screen. Swiping on the field works too. */}
+                    <div className={cn("max-w-[340px] flex-1 grid-cols-3 gap-2 pointer-coarse:grid", immersive ? "grid" : "hidden")}>
                         <span />
                         <PadButton dir="up" onPress={steer}><ArrowUp /></PadButton>
                         <span />
@@ -860,6 +864,12 @@ function IconButton({ onClick, label, children }: { onClick: () => void; label: 
 }
 
 function PadButton({ dir, onPress, children }: { dir: Dir; onPress: (d: Dir) => void; children: React.ReactNode }) {
+    // Lit for a moment after each press: a quick tap is over too fast for
+    // :active to be noticed.
+    const [lit, setLit] = React.useState(false)
+    const timer = React.useRef<number | undefined>(undefined)
+    React.useEffect(() => () => window.clearTimeout(timer.current), [])
+
     return (
         <button
             type="button"
@@ -869,8 +879,14 @@ function PadButton({ dir, onPress, children }: { dir: Dir; onPress: (d: Dir) => 
             onPointerDown={(e) => {
                 e.preventDefault()
                 onPress(dir)
+                setLit(true)
+                window.clearTimeout(timer.current)
+                timer.current = window.setTimeout(() => setLit(false), 180)
             }}
-            className="flex size-14 items-center justify-center rounded-lg border-2 border-fuchsia-500 bg-black/80 text-fuchsia-200 active:bg-fuchsia-500 active:text-black [&_svg]:size-6"
+            className={cn(
+                "flex h-[68px] w-full touch-none select-none items-center justify-center rounded-xl border-2 border-fuchsia-500 bg-fuchsia-950/80 text-white active:border-amber-200 active:bg-amber-400 active:text-black [&_svg]:size-10 [&_svg]:stroke-[3]",
+                lit && "border-amber-200 bg-amber-400 text-black shadow-[0_0_18px_rgba(251,191,36,0.8)]",
+            )}
         >
             {children}
         </button>

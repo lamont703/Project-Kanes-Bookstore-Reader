@@ -27,7 +27,7 @@ const EATS_PER_LEVEL = 8
 /** How long a growing child stays on the field before running off, in ticks. */
 const CHILD_LIFETIME = 70
 /** Ticks the "ready" pause lasts after a life is lost. */
-const READY_TICKS = 12
+const READY_TICKS = 8
 
 export type Dir = "up" | "down" | "left" | "right"
 export type Phase = "title" | "ready" | "playing" | "paused" | "gameover"
@@ -80,9 +80,19 @@ export interface GameState {
 const OPPOSITE: Record<Dir, Dir> = { up: "down", down: "up", left: "right", right: "left" }
 const DELTA: Record<Dir, Point> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }
 
-/** Milliseconds per tick: faster each level, with a floor so it stays playable. */
-export function tickMs(level: number): number {
-    return Math.max(65, 150 - (level - 1) * 10)
+const SLOWEST_MS = 220
+const FASTEST_MS = 65
+/** Share of the remaining slowness kept per level: lower speeds up sooner. */
+const SPEED_CURVE = 0.82
+
+/**
+ * Milliseconds per tick. KD (Dec 2026) asked for a slow start that speeds up
+ * gradually, so every eat makes the snake a touch faster instead of the speed
+ * jumping at each level, and it eases towards the top speed without passing it.
+ */
+export function tickMs(level: number, eatenThisLevel: number): number {
+    const levelsPlayed = level - 1 + eatenThisLevel / EATS_PER_LEVEL
+    return FASTEST_MS + (SLOWEST_MS - FASTEST_MS) * SPEED_CURVE ** levelsPlayed
 }
 
 function startingSnake(): Point[] {
