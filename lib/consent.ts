@@ -1,9 +1,13 @@
 /**
  * Visitor consent for nonessential cookies and tracking.
  *
- * KD's direction: opt-in. Nothing nonessential runs until the visitor says yes,
- * and a Global Privacy Control signal (navigator.globalPrivacyControl) is
- * honoured as an opt-out of marketing, whatever the stored choice says.
+ * KD's direction: opt-in. Nothing nonessential runs until the visitor says yes.
+ *
+ * Global Privacy Control (navigator.globalPrivacyControl): until first-party
+ * tracking is switched on, it forces marketing off whatever the stored choice
+ * says. Once tracking is on (lib/analytics/config.ts), it only means marketing
+ * starts off: a visitor who clicks Accept all, or turns marketing on, is taken
+ * at their word (decided 2026-12-29). Do Not Track is not read either way.
  *
  * Categories:
  *   - necessary  Sign-in, cart, checkout, security, remembering this choice.
@@ -11,6 +15,8 @@
  *   - analytics  Measuring how the site is used (Vercel Analytics today; the
  *                first-party tracker in docs/first-party-analytics-plan.md later).
  *   - marketing  Interest-based marketing: segments, targeted email, ad pixels.
+ *                With first-party tracking on, also what links a signed-in
+ *                customer's browsing to their account.
  *
  * The choice lives in a first-party cookie (not localStorage) so server code
  * can read it too when the tracker's API route arrives. It is host-only: the
@@ -18,6 +24,8 @@
  *
  * Browser-only helpers: they return "no consent" during server rendering.
  */
+
+import { TRACKING_ENABLED } from "@/lib/analytics/config"
 
 export type ConsentCategory = "analytics" | "marketing"
 
@@ -31,7 +39,15 @@ export interface ConsentChoice {
 }
 
 export const CONSENT_COOKIE = "kk_consent"
-export const CONSENT_VERSION = 1
+/**
+ * 2 is the wording that says marketing consent links browsing to an account.
+ * Switching tracking on therefore asks everyone again: a yes given to the old
+ * wording never covered that.
+ */
+export const CONSENT_VERSION = TRACKING_ENABLED ? 2 : 1
+
+/** Whether a GPC signal overrides the visitor's own marketing choice. */
+export const GPC_OVERRIDES_CHOICE = !TRACKING_ENABLED
 /** Fired on window after the choice changes. detail: ConsentChoice. */
 export const CONSENT_CHANGE_EVENT = "kk:consent-change"
 /** Fired on window to reopen the consent settings (the footer link). */
@@ -67,12 +83,12 @@ export function readConsent(): ConsentChoice | null {
     }
 }
 
-/** Store a choice and tell the page. Marketing is forced off under GPC. */
+/** Store a choice and tell the page. Before tracking is on, marketing is forced off under GPC. */
 export function writeConsent(choice: { analytics: boolean; marketing: boolean }): ConsentChoice {
     const value: ConsentChoice = {
         v: CONSENT_VERSION,
         analytics: choice.analytics,
-        marketing: choice.marketing && !hasGlobalPrivacyControl(),
+        marketing: choice.marketing && !(GPC_OVERRIDES_CHOICE && hasGlobalPrivacyControl()),
         ts: Date.now(),
     }
     const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : ""
@@ -87,7 +103,7 @@ export function writeConsent(choice: { analytics: boolean; marketing: boolean })
 export function hasConsent(category: ConsentCategory): boolean {
     const choice = readConsent()
     if (!choice) return false
-    if (category === "marketing" && hasGlobalPrivacyControl()) return false
+    if (category === "marketing" && GPC_OVERRIDES_CHOICE && hasGlobalPrivacyControl()) return false
     return choice[category]
 }
 

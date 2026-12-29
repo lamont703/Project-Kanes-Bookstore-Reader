@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
+import { track } from "@/lib/analytics/track"
 
 export interface MerchCategorySection {
     /** merch_categories.name — also the value written to ?category= */
@@ -42,6 +43,8 @@ export function MerchCategoryFilter({ sections }: { sections: MerchCategorySecti
         if (key === ALL) url.searchParams.delete("category")
         else url.searchParams.set("category", key)
         window.history.replaceState(window.history.state, "", url)
+        // replaceState is not a navigation, so the page-view tracker never sees this.
+        track(key === ALL ? "list_view" : "filter", { props: key === ALL ? {} : { category: key } })
     }
 
     // One category has nothing to filter between.

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { TrackItemView } from "@/components/analytics/track-view"
 import { SiteHeader } from "@/components/site-header"
 import { ProductPurchase } from "@/components/product-purchase"
 
@@ -60,6 +61,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
     return (
         <div className="min-h-screen bg-background">
+            <TrackItemView bookId={data.id} />
             <SiteHeader />
             <div className="container mx-auto px-4 py-8 md:py-12">
                 <ProductPurchase

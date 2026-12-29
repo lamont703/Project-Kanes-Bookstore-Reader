@@ -1,5 +1,19 @@
 # Kane's Bookstore — first-party analytics plan
 
+> **As built, 2026-12-29 (staging, switched off).** Built from this plan with
+> Lamont's answers of 2026-12-29, which override it where they differ:
+> analytics consent records anonymously; marketing consent links a signed-in
+> customer's browsing to their account, including same-device browsing recorded
+> after that opt-in; turning consent off stops recording and keeps what was saved;
+> data is kept indefinitely (no 13-month deletion job); an admin deletes one
+> customer's browsing from Admin → Users; add-to-cart is tracked; clicking
+> Accept counts even with Global Privacy Control; only admins see tracked data.
+> Database: `supabase/migrations/20261231000000_first_party_analytics.sql` (not
+> run). Switch: `NEXT_PUBLIC_FIRST_PARTY_TRACKING` (lib/analytics/config.ts).
+> Wording awaiting approval: `docs/tracking-privacy-wording.md`. No daily summary
+> table and no GoHighLevel segments yet.
+
+
 Status: **proposal, nothing built.** Written 2026-12-14. Every database step below needs explicit go-ahead before it runs: there is no staging database, so a migration here is a change to production.
 
 ## 1. What this is for

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Search, Filter, MoreVertical, Loader2, ShieldAlert, ShieldCheck, Crown, UserX, Gift, Copy, Check, Library, Percent } from "lucide-react"
+import { Search, Filter, MoreVertical, Loader2, ShieldAlert, ShieldCheck, Crown, UserX, Gift, Copy, Check, Library, Percent, EyeOff } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import {
   DropdownMenu,
@@ -269,6 +269,9 @@ export default function AdminUsersPage() {
   // Read-only library peek, separate from the edit dialog below.
   const [libraryUser, setLibraryUser] = useState<AdminUser | null>(null)
   const [isLibraryOpen, setIsLibraryOpen] = useState(false)
+  // Deleting a customer's tracked browsing (a deletion request).
+  const [browsingUser, setBrowsingUser] = useState<AdminUser | null>(null)
+  const [deletingBrowsing, setDeletingBrowsing] = useState(false)
 
   const openLibrary = (user: AdminUser) => {
     setLibraryUser(user)
@@ -443,6 +446,27 @@ export default function AdminUsersPage() {
   }
 
   // ── Ban / Unban ────────────────────────────────────────────────────────────
+  const deleteBrowsing = async () => {
+    if (!browsingUser) return
+    setDeletingBrowsing(true)
+    try {
+      const res = await fetch(`/api/admin/analytics/customer/${browsingUser.id}`, { method: "DELETE" })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(body.error ?? "Couldn't delete the browsing history.")
+        return
+      }
+      if (body.trackingTables === false) toast.success("Nothing to delete: browsing isn't being recorded yet.")
+      else if (!body.deletedEvents && !body.deletedBrowsers) toast.success("Nothing to delete: no browsing was saved for this customer.")
+      else toast.success(`Deleted ${body.deletedEvents} saved ${body.deletedEvents === 1 ? "event" : "events"} and ${body.deletedBrowsers} linked ${body.deletedBrowsers === 1 ? "browser" : "browsers"}.`)
+      setBrowsingUser(null)
+    } catch {
+      toast.error("Couldn't delete the browsing history.")
+    } finally {
+      setDeletingBrowsing(false)
+    }
+  }
+
   const handleBanToggle = async (user: AdminUser) => {
     const action = user.isBanned ? "unban" : "ban"
     const label = user.isBanned ? "unbanned" : "banned"
@@ -686,6 +710,10 @@ export default function AdminUsersPage() {
                             <Crown className="w-4 h-4 mr-2" />
                             Manage Subscription
                           </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setBrowsingUser(user)}>
+                            <EyeOff className="w-4 h-4 mr-2" />
+                            Delete Browsing History
+                          </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className={user.isBanned ? "text-green-500 focus:text-green-500" : "text-destructive focus:text-destructive"}
@@ -713,6 +741,27 @@ export default function AdminUsersPage() {
         open={isLibraryOpen}
         onOpenChange={setIsLibraryOpen}
       />
+
+      {/* Delete Browsing History Dialog */}
+      <Dialog open={browsingUser !== null} onOpenChange={(open) => { if (!open && !deletingBrowsing) setBrowsingUser(null) }}>
+        <DialogContent className="sm:max-w-[440px] border-primary/20 bg-card/95 backdrop-blur-xl">
+          <DialogHeader>
+            <DialogTitle>Delete browsing history?</DialogTitle>
+            <DialogDescription>
+              This permanently deletes the pages, books and products {browsingUser?.name || "this customer"} looked at,
+              their searches and cart adds, from every browser linked to their account. It can&apos;t be undone.
+              Their account, orders, library and Book Club access are not touched.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBrowsingUser(null)} disabled={deletingBrowsing}>Cancel</Button>
+            <Button variant="destructive" onClick={deleteBrowsing} disabled={deletingBrowsing}>
+              {deletingBrowsing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Delete permanently
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Manage User Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

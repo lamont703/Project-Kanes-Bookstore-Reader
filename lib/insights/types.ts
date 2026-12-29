@@ -289,8 +289,10 @@ export interface CustomersReport {
 }
 
 export interface Insights {
-    /** True while the numbers are generated samples rather than tracked data. */
+    /** True while any report is generated samples rather than tracked data. */
     isSample: boolean
+    /** The reports that hold real numbers (lib/insights/live.ts). Every other report is sample. */
+    liveSections: ("overview" | "traffic" | "products" | "customers")[]
     period: Period
     overview: OverviewReport
     traffic: TrafficReport

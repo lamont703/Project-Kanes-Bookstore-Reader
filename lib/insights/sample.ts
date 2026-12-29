@@ -100,7 +100,7 @@ const HOUR_WEIGHTS = [2, 1.2, 0.8, 0.6, 0.6, 0.9, 1.8, 3, 4, 4.6, 5, 5.4, 5.8, 5
  * weeks, counted back from the last day so the newest week is whole, with any
  * odd days folded into the first week.
  */
-function toBuckets(daily: DailyPoint[], bucket: Bucket, hours = 24): DailyPoint[] {
+export function toBuckets(daily: DailyPoint[], bucket: Bucket, hours = 24): DailyPoint[] {
     if (bucket === "day") return daily
     if (bucket === "hour") {
         const d = daily[0]
@@ -752,6 +752,7 @@ export function sampleInsights(period: Period, now = new Date()): Insights {
     const productsReport = products(cur, rand)
     return {
         isSample: true,
+        liveSections: [],
         period,
         overview: overview(cur, prev, rand),
         traffic: trafficReport,

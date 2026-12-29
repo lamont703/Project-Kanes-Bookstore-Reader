@@ -22,6 +22,29 @@ import {
     writeConsent,
 } from "@/lib/consent"
 import { cn } from "@/lib/utils"
+import { TRACKING_ENABLED } from "@/lib/analytics/config"
+
+/**
+ * The wording. The TRACKING_ENABLED half is the DRAFT in
+ * docs/tracking-privacy-wording.md: customers see it only once tracking is
+ * switched on, which waits for that wording to be approved.
+ */
+const WORDING = TRACKING_ENABLED
+    ? {
+          intro: "We use necessary cookies to run the site: sign-in, your cart and checkout. With your OK we'd also like to record which pages, books and products you look at, to improve the store, and, if you're signed in, save that to your account so we can tailor what we send you. Nothing optional runs unless you turn it on.",
+          analytics: "Records the pages, books and products you look at, what you search for and what you add to your cart. Not linked to your account. Helps us improve the store.",
+          marketing: "If you're signed in, saves what you browse to your account, including browsing on this device since you turned this on, so we can tailor our emails and offers. Turn it off any time; unsubscribe from emails any time.",
+          marketingGpc: "Your browser sends a Global Privacy Control signal, so this starts off. Turn it on only if you want your browsing saved to your account.",
+      }
+    : {
+          intro: "We use necessary cookies to run the site: sign-in, your cart and checkout. With your OK we'd also like to measure how the site is used and tailor what we send you. Nothing optional runs unless you turn it on.",
+          analytics: "Counts visits and which pages, books and games people use, so we can improve the site.",
+          marketing: "Uses what you browse to tailor our emails and offers. You can unsubscribe from emails at any time.",
+          marketingGpc: "Off: your browser sends a Global Privacy Control signal, and we honour it.",
+      }
+
+/** Before tracking is on, GPC locks the marketing switch off. After, it only sets where it starts. */
+const GPC_LOCKS_MARKETING = !TRACKING_ENABLED
 
 // The theme's default "off" track is near-black, invisible on this panel.
 const offSwitch = "data-[state=unchecked]:bg-zinc-600"
@@ -80,9 +103,7 @@ export function CookieBanner() {
                             YOUR PRIVACY CHOICES
                         </h2>
                         <p className="mt-1 leading-relaxed text-zinc-300">
-                            We use necessary cookies to run the site: sign-in, your cart and checkout. With your OK we&apos;d
-                            also like to measure how the site is used and tailor what we send you. Nothing optional runs
-                            unless you turn it on. See our{" "}
+                            {WORDING.intro} See our{" "}
                             <Link href="/privacy-policy" className="text-secondary underline underline-offset-2">
                                 Privacy Policy
                             </Link>
@@ -104,21 +125,19 @@ export function CookieBanner() {
                         <Row title="Necessary" detail="Sign-in, cart, checkout, security and remembering this choice. Always on.">
                             <Switch checked disabled aria-label="Necessary cookies, always on" className={offSwitch} />
                         </Row>
-                        <Row title="Analytics" detail="Counts visits and which pages, books and games people use, so we can improve the site.">
+                        <Row title="Analytics" detail={WORDING.analytics}>
                             <Switch checked={analytics} onCheckedChange={setAnalytics} aria-label="Analytics" className={offSwitch} />
                         </Row>
                         <Row
                             title="Marketing"
                             detail={
-                                gpc
-                                    ? "Off: your browser sends a Global Privacy Control signal, and we honour it."
-                                    : "Uses what you browse to tailor our emails and offers. You can unsubscribe from emails at any time."
+                                gpc && (GPC_LOCKS_MARKETING || !marketing) ? WORDING.marketingGpc : WORDING.marketing
                             }
                         >
                             <Switch
-                                checked={marketing && !gpc}
+                                checked={marketing && !(gpc && GPC_LOCKS_MARKETING)}
                                 className={offSwitch}
-                                disabled={gpc}
+                                disabled={gpc && GPC_LOCKS_MARKETING}
                                 onCheckedChange={setMarketing}
                                 aria-label="Marketing"
                             />
