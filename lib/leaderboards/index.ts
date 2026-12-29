@@ -7,7 +7,7 @@
  * posts stay in this browser.
  */
 
-import { liveBoard, liveGetUsername, livePostScore, liveSetUsername } from "./live"
+import { liveBoard, liveEnsureUsername, liveGetUsername, livePostScore, liveSetUsername } from "./live"
 import { sampleBoard, samplePost, sampleUsername } from "./sample"
 import type { Board, BoardPeriod, DrawCount, GameSlug, PostResult, Run } from "./types"
 import { usernameProblem } from "./types"
@@ -29,6 +29,16 @@ export async function getBoard(game: GameSlug, period: BoardPeriod, me: string |
 export async function getUsername(): Promise<string | null> {
     if (LIVE_USERNAMES) return liveGetUsername()
     return sampleUsername.get()
+}
+
+/**
+ * A username the site makes for the player (KD, 2026-12-30), or theirs if they
+ * already have one. ok: false means ask them to pick one instead: sample mode,
+ * or the database update (arcade_generated_usernames.sql) has not run yet.
+ */
+export async function ensureUsername(): Promise<{ ok: true; username: string } | { ok: false }> {
+    if (LIVE_USERNAMES) return liveEnsureUsername()
+    return { ok: false }
 }
 
 /**

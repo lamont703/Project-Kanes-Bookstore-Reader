@@ -6,12 +6,13 @@ import { Textarea } from "@/components/ui/textarea"
 import { MessageSquare, MoreHorizontal, ArrowUp, ArrowDown, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { SiteHeader } from "@/components/site-header"
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
 import { useViewAsGuard } from "@/hooks/use-view-as-guard"
 import type { User } from "@supabase/supabase-js"
+import { ensureUsername, getUsername } from "@/lib/leaderboards"
 
 // ─── DB Row Types ────────────────────────────────────────────────────────────
 
@@ -24,12 +25,9 @@ interface DbPost {
     likes: number
     created_at: string
     updated_at: string
-    // Supabase returns joined users as array[] from raw select, or single from typed client
-    users: {
-        id: string
-        full_name: string | null
-        display_name: string | null
-    } | { id: string; full_name: string | null; display_name: string | null }[] | null
+    // The author's arcade username, filled in by the server page. Account names
+    // are never read here: they are real names and can be email addresses.
+    author_name?: string | null
 }
 
 interface DbTopic {
@@ -76,8 +74,7 @@ function nestPosts(flat: DbPost[], userVotes: Record<string, "up" | "down">): Po
 }
 
 function getAuthorName(post: DbPost): string {
-    const u = Array.isArray(post.users) ? post.users[0] : post.users
-    return u?.display_name ?? u?.full_name ?? "Komet Explorer"
+    return post.author_name || "Komet Explorer"
 }
 
 function timeAgo(dateStr: string): string {
@@ -264,11 +261,27 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
     const [newComment, setNewComment] = useState("")
     const [isPosting, setIsPosting] = useState(false)
 
-    // Author display name
-    const myDisplayName =
-        (currentUser.user_metadata?.display_name as string | undefined) ??
-        (currentUser.user_metadata?.full_name as string | undefined) ??
-        "Komet Explorer"
+    // The name this member posts under: their arcade username. A member who has
+    // never played gets one from the site on their first post (the same
+    // arcade_generate_username() the game boards use). If that fails, the post
+    // still goes in and shows as "Komet Explorer".
+    const [myName, setMyName] = useState<string | null>(null)
+    useEffect(() => {
+        let live = true
+        getUsername()
+            .catch(() => null)
+            .then((n) => live && setMyName(n))
+        return () => {
+            live = false
+        }
+    }, [])
+    const nameForNewPost = async (): Promise<string | null> => {
+        if (myName) return myName
+        const given = await ensureUsername().catch(() => ({ ok: false as const }))
+        if (!given.ok) return null
+        setMyName(given.username)
+        return given.username
+    }
 
     // ── Post a top-level comment ──────────────────────────────────────────────
     // currentUser is still the admin during a View As session, so a post or a
@@ -279,6 +292,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
         if (blockedByViewAs("Posting is")) return
         if (!newComment.trim()) return
         setIsPosting(true)
+        const authorName = await nameForNewPost()
 
         const { data, error } = await supabase
             .from("discussion_posts")
@@ -288,10 +302,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
                 author_id: currentUser.id,
                 content: newComment.trim(),
             })
-            .select(`
-        id, topic_id, parent_id, author_id, content, likes, created_at, updated_at,
-        users ( id, full_name, display_name )
-      `)
+            .select("id, topic_id, parent_id, author_id, content, likes, created_at, updated_at")
             .single()
 
         setIsPosting(false)
@@ -303,7 +314,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
         }
 
         // Optimistically prepend to flat list, renest
-        const newNode: PostNode = { ...(data as unknown as DbPost), replies: [], userVote: undefined }
+        const newNode: PostNode = { ...(data as unknown as DbPost), author_name: authorName, replies: [], userVote: undefined }
         setPosts((prev) => [newNode, ...prev])
         setNewComment("")
         toast.success("Transmission sent!")
@@ -312,6 +323,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
     // ── Post a reply ──────────────────────────────────────────────────────────
     const handlePostReply = async (parentId: string, content: string) => {
         if (blockedByViewAs("Replying is")) return
+        const authorName = await nameForNewPost()
         const { data, error } = await supabase
             .from("discussion_posts")
             .insert({
@@ -320,10 +332,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
                 author_id: currentUser.id,
                 content: content.trim(),
             })
-            .select(`
-        id, topic_id, parent_id, author_id, content, likes, created_at, updated_at,
-        users ( id, full_name, display_name )
-      `)
+            .select("id, topic_id, parent_id, author_id, content, likes, created_at, updated_at")
             .single()
 
         if (error) {
@@ -332,7 +341,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
             return
         }
 
-        const newReply: PostNode = { ...(data as unknown as DbPost), replies: [], userVote: undefined }
+        const newReply: PostNode = { ...(data as unknown as DbPost), author_name: authorName, replies: [], userVote: undefined }
 
         const insertReply = (nodes: PostNode[]): PostNode[] =>
             nodes.map((n) => {
@@ -444,7 +453,7 @@ export default function DiscussionThreadClient({ topic, initialPosts, currentUse
                         <div className="mt-6 md:mt-8 mb-8 md:mb-10">
                             <div className="flex items-center gap-2 text-xs md:text-sm text-muted-foreground mb-3">
                                 <span>Comment as</span>
-                                <span className="text-primary font-bold">{myDisplayName}</span>
+                                <span className="text-primary font-bold">{myName ?? "a username we give you"}</span>
                             </div>
                             <Card className="p-3 md:p-6 bg-card/30 border-dashed border-2 hover:border-primary/30 transition-colors group">
                                 <Textarea

@@ -50,12 +50,7 @@ export default async function DiscussionThreadPage({ params }: { params: Promise
       content,
       likes,
       created_at,
-      updated_at,
-      users (
-        id,
-        full_name,
-        display_name
-      )
+      updated_at
     `)
     .eq("topic_id", id)
     .is("deleted_at", null)
@@ -76,10 +71,30 @@ export default async function DiscussionThreadPage({ params }: { params: Promise
     }
   }
 
+  // Authors show by their arcade username, never their account name (which is
+  // a real name, and can be an email address). discussion_author_names() reads
+  // the usernames, since arcade_players is private
+  // (supabase/migrations/20261230000001_discussion_author_names.sql). Until it
+  // exists, or for an author with no username, the client shows "Komet Explorer".
+  const authorIds = [...new Set((posts ?? []).map((p: any) => p.author_id as string))]
+  const names = new Map<string, string>()
+  if (authorIds.length > 0) {
+    const { data: rows, error: namesError } = await supabase.rpc("discussion_author_names", { p_user_ids: authorIds })
+    if (namesError) console.error("[discussions] author usernames unavailable:", namesError.message)
+    for (const r of (rows ?? []) as { user_id: string; username: string }[]) names.set(r.user_id, r.username)
+  }
+  // The viewer may always read their own username, so their own posts carry it
+  // even before that function exists.
+  if (!names.has(userId)) {
+    const { data: mine } = await supabase.from("arcade_players").select("username").eq("user_id", userId).maybeSingle()
+    if (mine?.username) names.set(userId, mine.username)
+  }
+  const postsWithNames = (posts ?? []).map((p: any) => ({ ...p, author_name: names.get(p.author_id) ?? null }))
+
   return (
     <DiscussionThreadClient
       topic={topic}
-      initialPosts={posts ?? []}
+      initialPosts={postsWithNames}
       currentUser={user}
       initialUserVotes={userVotes}
     />
