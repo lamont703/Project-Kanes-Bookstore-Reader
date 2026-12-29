@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react"
 import type { BookFormat } from "@/lib/types/book"
+import { track } from "@/lib/analytics/track"
 
 export interface CartItem {
     id: string        // book_id (UUID from Supabase) — also the merch product id
@@ -61,6 +62,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
      * cart_items.variant_id.
      */
     const addToCart = (newItem: Omit<CartItem, "quantity">, quantity = 1) => {
+        track("add_to_cart", { bookId: newItem.id, props: { format: newItem.format, quantity: Math.min(99, Math.max(1, Math.floor(Number(quantity) || 1))) } })
         // Clamped to the same range process-checkout enforces, so the cart can
         // never hold a quantity that checkout will reject.
         const wanted = Math.min(99, Math.max(1, Math.floor(Number(quantity) || 1)))

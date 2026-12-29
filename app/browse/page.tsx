@@ -4,6 +4,7 @@ import { BookCard } from "@/components/book-card"
 import type { Book } from "@/lib/types/book"
 import { createClient } from "@/lib/supabase/server"
 import { BrowseFilters } from "@/components/browse-filters"
+import { TrackSearch } from "@/components/analytics/track-view"
 import { BrowsePagination } from "@/components/browse-pagination"
 import { DEFAULT_PER_PAGE, PER_PAGE_OPTIONS } from "@/lib/browse-options"
 import { getPublishedPage, findSection, isHidden, setting, type PageDocument } from "@/lib/page-content"
@@ -215,6 +216,8 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
 
         {/* Search and Filters (Client Component) */}
         <BrowseFilters genres={genres} />
+        {/* The admin draft preview is not a shopper searching. */}
+        {!previewDocument && query && <TrackSearch term={query} results={total} />}
 
         {ordered.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">

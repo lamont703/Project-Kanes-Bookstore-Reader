@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card"
 import { Sparkles } from "lucide-react"
 import Image from "next/image"
 import { createClient, createStaticClient } from "@/lib/supabase/server"
+import { TrackItemView } from "@/components/analytics/track-view"
 import { SUPABASE_URL } from '@/lib/supabase/config'
 
 // Book detail page is now fully dynamic to support user-specific state
@@ -75,6 +76,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="min-h-screen font-body">
+      <TrackItemView bookId={book.id} />
       {/* Header */}
       <SiteHeader />
 

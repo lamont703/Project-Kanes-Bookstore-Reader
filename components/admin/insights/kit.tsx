@@ -19,13 +19,15 @@ import { DEEMPHASIS, ORDINAL, SERIES, STATUS } from "./palette"
 
 // ------------------------------------------------------------- structure
 
-export function SampleBanner() {
+export function SampleBanner({ partial = false }: { partial?: boolean }) {
     return (
         <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
             <FlaskConical className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />
             <p>
-                <span className="font-semibold">Sample data.</span> Tracking isn&apos;t switched on yet, so every number on
-                these pages is made up to show how the reports will look. Real numbers appear once the tracker is live.
+                <span className="font-semibold">Sample data.</span>{" "}
+                {partial
+                    ? "Nothing records this report's numbers yet, so they're made up to show how it will look. Overview, Traffic, Products and Customers show real numbers."
+                    : "Tracking isn't switched on yet, so every number on these pages is made up to show how the reports will look. Real numbers appear once the tracker is live."}
             </p>
         </div>
     )

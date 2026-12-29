@@ -3,6 +3,8 @@ import type { Metadata } from "next"
 import { Geist, Geist_Mono, Bebas_Neue, Montserrat } from "next/font/google"
 import { ConsentedAnalytics } from "@/components/consent/consented-analytics"
 import { CookieBanner } from "@/components/consent/cookie-banner"
+import { AnalyticsProvider } from "@/components/analytics/analytics-provider"
+import { Suspense } from "react"
 import "./globals.css"
 
 const _geist = Geist({ subsets: ["latin"] })
@@ -44,6 +46,10 @@ export default function RootLayout({
         {/* Opt-in: analytics loads only after the visitor agrees (lib/consent.ts). */}
         <CookieBanner />
         <ConsentedAnalytics />
+        {/* First-party tracking: off until switched on, then opt-in (lib/analytics/config.ts). */}
+        <Suspense fallback={null}>
+          <AnalyticsProvider />
+        </Suspense>
       </body>
     </html>
   )

@@ -1,0 +1,45 @@
+/**
+ * Delete one customer's tracked browsing (a deletion request; decided 2026-12-29).
+ *
+ * Admins only, checked against the real signed-in account (requireAdmin), so a
+ * View As session can't do it. Removes:
+ *   - every event linked to the account, and
+ *   - every browser ever linked to it, with that browser's visits and events,
+ *     including any it recorded before sign-in.
+ * Orders, the account, its access and anything else stay untouched.
+ *
+ * Before migration 20261231000000 has run there is nothing to delete; the route
+ * says so instead of failing.
+ */
+
+import { NextResponse } from "next/server"
+import { requireAdmin } from "@/lib/admin-api"
+import { UUID_RE } from "@/lib/analytics/config"
+
+// Postgres says 42P01; the Supabase API says PGRST205 ("not in the schema cache").
+const MISSING_TABLE = new Set(["42P01", "PGRST205"])
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+    const ctx = await requireAdmin()
+    if (!ctx) return NextResponse.json({ error: "Admins only" }, { status: 403 })
+
+    const { id } = await params
+    if (!UUID_RE.test(id)) return NextResponse.json({ error: "Unknown customer" }, { status: 400 })
+
+    const events = await ctx.admin.from("analytics_events").delete({ count: "exact" }).eq("user_id", id)
+    if (events.error) {
+        if (MISSING_TABLE.has(events.error.code)) return NextResponse.json({ deletedEvents: 0, deletedBrowsers: 0, trackingTables: false })
+        return NextResponse.json({ error: "Couldn't delete the browsing history. Nothing was removed." }, { status: 500 })
+    }
+
+    // Deleting a browser removes its visits and events too (on delete cascade).
+    const browsers = await ctx.admin.from("analytics_visitors").delete({ count: "exact" }).eq("user_id", id)
+    if (browsers.error) {
+        return NextResponse.json(
+            { error: "Linked browsing was deleted, but the browsers linked to this account were not. Try again.", deletedEvents: events.count ?? 0 },
+            { status: 500 },
+        )
+    }
+
+    return NextResponse.json({ deletedEvents: events.count ?? 0, deletedBrowsers: browsers.count ?? 0, trackingTables: true })
+}

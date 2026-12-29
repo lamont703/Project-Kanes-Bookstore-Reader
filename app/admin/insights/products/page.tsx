@@ -33,7 +33,7 @@ export default async function InsightsProductsPage({ searchParams }: { searchPar
     const byViews = [...products.products].sort((a, b) => Number(b.views) - Number(a.views))
     const popular = byViews.slice(0, Math.ceil(byViews.length / 2))
     const browsedNotBought = [...popular].sort((a, b) => Number(a.conversion) - Number(b.conversion)).slice(0, 3)
-    const notCarried = traffic.searches.filter((s) => Number(s.results) === 0)
+    const notCarried = traffic.searches.filter((s) => s.results !== null && Number(s.results) === 0)
 
     return (
         <div className="space-y-8">

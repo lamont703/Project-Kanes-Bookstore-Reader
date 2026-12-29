@@ -54,7 +54,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         data = { products: insights.products.products.map(({ revenue: _revenue, ...rest }) => rest) }
     }
 
-    const title = `Kane's Komets Insights: ${def.title}${insights.isSample ? " (SAMPLE DATA, not real figures)" : ""}`
+    const isLive = (insights.liveSections as string[]).includes(def.key)
+    const title = `Kane's Komets Insights: ${def.title}${isLive ? "" : " (SAMPLE DATA, not real figures)"}`
     const csv = CSV_BOM + reportToCsv(title, `${period.label} (${period.from} to ${period.to})`, data)
     const filename = `insights-${report}-${period.from}-to-${period.to}.csv`
 
