@@ -56,7 +56,7 @@ export default async function DashboardPage() {
     .from('orders')
     .select(`
       *,
-      order_items (*, books (*))
+      order_items (*, books (*), book_variants:variant_id (size))
     `)
     .eq('user_id', userId)
     .order('placed_at', { ascending: false })

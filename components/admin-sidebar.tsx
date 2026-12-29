@@ -1,12 +1,12 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Home, BookOpen, Users, Calendar, MessageSquare, X, Star, ShoppingBag, Shirt, FileText } from "lucide-react"
+import { Home, BookOpen, Users, Calendar, MessageSquare, X, Star, ShoppingBag, Shirt, FileText, BarChart3, Gamepad2 } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { ViewAsSelect } from "@/components/admin/view-as-select"
-import { employeeCanAccess, isAdminRole, type UserRole } from "@/lib/roles"
+import { EMPLOYEE_INSIGHTS_HOME, employeeCanAccess, isAdminRole, type UserRole } from "@/lib/roles"
 
 interface AdminSidebarProps {
   onClose?: () => void
@@ -20,6 +20,8 @@ export function AdminSidebar({ onClose, role = "admin" }: AdminSidebarProps) {
 
   const allNavItems = [
     { href: "/admin", icon: Home, label: "Dashboard" },
+    // Employees may open only the catalog reports, so their link lands on Products.
+    { href: isAdmin ? "/admin/insights" : EMPLOYEE_INSIGHTS_HOME, match: "/admin/insights", icon: BarChart3, label: "Insights" },
     { href: "/admin/books", icon: BookOpen, label: "Catalog" },
     // Merchandise has its own list and form: books and merch share the `books`
     // table but not their shape, so /admin/books filters to product_type='book'
@@ -31,10 +33,12 @@ export function AdminSidebar({ onClose, role = "admin" }: AdminSidebarProps) {
     { href: "/admin/book-club", icon: Star, label: "Monthly Selection" },
     { href: "/admin/discussions", icon: MessageSquare, label: "Discussions" },
     { href: "/admin/events", icon: Calendar, label: "Events" },
+    { href: "/admin/games", icon: Gamepad2, label: "Games" },
     { href: "/admin/users", icon: Users, label: "Users" },
   ]
 
-  // Employees see only the two catalogue sections. Filtering by the same
+  // Employees see only the catalogue sections and the catalog reports in
+  // Insights. Filtering by the same
   // predicate the middleware redirects on (lib/roles.ts) means the menu can
   // never offer a link that would bounce.
   const navItems = isAdmin
@@ -71,9 +75,10 @@ export function AdminSidebar({ onClose, role = "admin" }: AdminSidebarProps) {
       <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon
-          const isActive = item.href === "/admin"
+          const base = "match" in item && item.match ? item.match : item.href
+          const isActive = base === "/admin"
             ? pathname === "/admin"
-            : pathname === item.href || pathname.startsWith(item.href + "/")
+            : pathname === base || pathname.startsWith(base + "/")
 
           return (
             <Button

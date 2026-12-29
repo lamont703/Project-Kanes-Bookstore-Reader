@@ -4,6 +4,7 @@ import Image from "next/image"
 import { createStaticClient } from "@/lib/supabase/server"
 import { canonicalUrl, appUrl } from "@/lib/hosts"
 import { TileGrid, TILE_BASIS } from "@/components/marketing/tile-grid"
+import { MerchCategoryFilter } from "@/components/marketing/merch-category-filter"
 
 export const metadata: Metadata = {
     title: "More Funk | Kane's Komet Bookstore",
@@ -138,55 +139,63 @@ export default async function MoreFunkPage({ previewDocument }: {
                 </p>
             )}
 
-            {categories.map((category) => (
-                <section key={category} className="mt-14">
-                    <h2 className="font-display text-3xl uppercase tracking-wider text-secondary">
-                        {CATEGORIES.get(category)?.label ?? category}
-                    </h2>
-                    <TileGrid className="mt-6">
-                        {grouped[category].map((product) => {
-                            const range = priceRange(product.book_variants)
-                            return (
-                                <a
-                                    key={product.id}
-                                    href={appUrl(`/product/${product.id}`)}
-                                    className={`${TILE_BASIS} group rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50`}
-                                >
-                                    <div className="aspect-square overflow-hidden rounded-lg bg-muted">
-                                        {product.cover_image_url ? (
-                                            <Image
-                                                src={product.cover_image_url}
-                                                alt={product.title}
-                                                width={512}
-                                                height={512}
-                                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                            />
-                                        ) : (
-                                            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                                                No image
+            {/* The category bar filters these server-rendered sections in the browser. */}
+            <MerchCategoryFilter
+                sections={categories.map((category) => ({
+                    key: category,
+                    label: CATEGORIES.get(category)?.label ?? category,
+                    count: grouped[category].length,
+                    content: (
+                        <section className="mt-14">
+                            <h2 className="font-display text-3xl uppercase tracking-wider text-secondary">
+                                {CATEGORIES.get(category)?.label ?? category}
+                            </h2>
+                            <TileGrid className="mt-6">
+                                {grouped[category].map((product) => {
+                                    const range = priceRange(product.book_variants)
+                                    return (
+                                        <a
+                                            key={product.id}
+                                            href={appUrl(`/product/${product.id}`)}
+                                            className={`${TILE_BASIS} group rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50`}
+                                        >
+                                            <div className="aspect-square overflow-hidden rounded-lg bg-muted">
+                                                {product.cover_image_url ? (
+                                                    <Image
+                                                        src={product.cover_image_url}
+                                                        alt={product.title}
+                                                        width={512}
+                                                        height={512}
+                                                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                    />
+                                                ) : (
+                                                    <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                                                        No image
+                                                    </div>
+                                                )}
                                             </div>
-                                        )}
-                                    </div>
-                                    <h3 className="font-display mt-3 line-clamp-2 text-lg tracking-wide transition-colors group-hover:text-primary">
-                                        {product.title}
-                                    </h3>
-                                    {range ? (
-                                        <p className="mt-1 text-sm font-bold text-primary">
-                                            {range.low === range.high
-                                                ? `$${range.low.toFixed(2)}`
-                                                : `$${range.low.toFixed(2)} – $${range.high.toFixed(2)}`}
-                                        </p>
-                                    ) : (
-                                        <p className="mt-1 text-sm text-muted-foreground">
-                                            Currently unavailable
-                                        </p>
-                                    )}
-                                </a>
-                            )
-                        })}
-                    </TileGrid>
-                </section>
-            ))}
+                                            <h3 className="font-display mt-3 line-clamp-2 text-lg tracking-wide transition-colors group-hover:text-primary">
+                                                {product.title}
+                                            </h3>
+                                            {range ? (
+                                                <p className="mt-1 text-sm font-bold text-primary">
+                                                    {range.low === range.high
+                                                        ? `$${range.low.toFixed(2)}`
+                                                        : `$${range.low.toFixed(2)} – $${range.high.toFixed(2)}`}
+                                                </p>
+                                            ) : (
+                                                <p className="mt-1 text-sm text-muted-foreground">
+                                                    Currently unavailable
+                                                </p>
+                                            )}
+                                        </a>
+                                    )
+                                })}
+                            </TileGrid>
+                        </section>
+                    ),
+                }))}
+            />
         </div>
     )
 }

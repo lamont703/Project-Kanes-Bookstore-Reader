@@ -337,6 +337,9 @@ verify_jwt = false
 [functions.reactivate-subscription]
 verify_jwt = false
 
+[functions.rejoin-subscription]
+verify_jwt = false
+
 [functions.email-ops]
 verify_jwt = false
 

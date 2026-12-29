@@ -17,6 +17,7 @@ import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-
 import { loadStripe } from "@stripe/stripe-js"
 import { useAuth } from "@/context/auth-context"
 import { STRIPE_PUBLISHABLE_KEY, assertStripeMode } from "@/lib/stripe-config"
+import { functionError as readFunctionError } from "@/lib/book-club/membership"
 
 assertStripeMode()
 const stripePromise = loadStripe(STRIPE_PUBLISHABLE_KEY)
@@ -32,13 +33,15 @@ interface DbBook {
 interface SubscriptionModalProps {
     isOpen: boolean
     onClose: () => void
+    /** The server says this person already paid the $49.99 — offer the $3.99 rejoin. */
+    onRejoinAvailable?: () => void
 }
 
 type Step = 1 | 2 | 3 | 4
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function SubscriptionModal({ isOpen, onClose }: SubscriptionModalProps) {
+export function SubscriptionModal({ isOpen, onClose, onRejoinAvailable }: SubscriptionModalProps) {
     const supabase = useMemo(() => createClient(), [])
     const router = useRouter()
 
@@ -178,7 +181,14 @@ export function SubscriptionModal({ isOpen, onClose }: SubscriptionModalProps) {
                 })
 
                 if (functionError) {
-                    throw new Error(functionError.message || "Failed to prepare subscription")
+                    // create-subscription refuses to take the $49.99 twice.
+                    const { code, message } = await readFunctionError(functionError)
+                    if (code === "REJOIN_AVAILABLE" && onRejoinAvailable) {
+                        toast.info(message)
+                        onRejoinAvailable()
+                        return
+                    }
+                    throw new Error(message || "Failed to prepare subscription")
                 }
 
                 setClientSecret(data.clientSecret)

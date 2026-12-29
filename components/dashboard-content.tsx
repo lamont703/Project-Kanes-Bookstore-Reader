@@ -6,6 +6,8 @@ import { LibraryBookCard } from "@/components/library-book-card"
 import { BookOpen, Package, User, CreditCard, ChevronRight, Clock } from "lucide-react"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ArcadeUsername } from "@/components/games/leaderboard"
+import { LIVE_USERNAMES } from "@/lib/leaderboards"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useState, useEffect, useMemo } from "react"
@@ -25,6 +27,19 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog"
 import React from "react"
+import { RejoinModal } from "@/components/rejoin-modal"
+import { membershipState } from "@/lib/book-club/membership"
+
+/**
+ * An order line as the customer sees it: the title, plus the size for apparel.
+ * The size lives on the variant that was ordered (book_variants.size), which
+ * order_items.variant_id keeps alive — ordered variants can't be deleted.
+ */
+function orderItemLabel(item: any): string {
+    const title = item.books?.title ?? "Item"
+    const size = item.book_variants?.size
+    return size ? `${title} (Size ${String(size).toUpperCase()})` : title
+}
 
 interface DashboardContentProps {
     initialUser: any
@@ -54,6 +69,11 @@ export function DashboardContent({
     const [subscription, setSubscription] = useState(initialSubscription)
     const [isCancelling, setIsCancelling] = useState(false)
     const [showCancelDialog, setShowCancelDialog] = useState(false)
+    const [showRejoin, setShowRejoin] = useState(false)
+    // Which membership panel to show. Was a status check that ignored plan, so
+    // every free account (its row is plan 'free', status 'active') was shown as
+    // an "Elite Member" with a Terminate button.
+    const membership = membershipState(subscription)
     // This screen shows the viewed member's library and subscription during a
     // View As session, but every write below would still run as the admin.
     const blockedByViewAs = useViewAsGuard()
@@ -76,9 +96,10 @@ export function DashboardContent({
             toast.success("Subscription scheduled for decommissioning.")
 
             // Update local state to reflect the change immediately
+            // Still active until the paid month ends (cancel_at_period_end);
+            // the end date is what moves this panel to "ending".
             setSubscription((prev: any) => ({
                 ...prev,
-                status: 'cancelled',
                 expires_at: data?.cancelAt
             }))
             setShowCancelDialog(false)
@@ -233,7 +254,7 @@ export function DashboardContent({
                                     <div className="p-4 space-y-3">
                                         {mostRecentOrder.order_items.map((item: any, idx: number) => (
                                             <div key={idx} className="flex justify-between items-center text-sm">
-                                                <span className="truncate pr-4">{item.books.title}</span>
+                                                <span className="truncate pr-4">{orderItemLabel(item)}</span>
                                                 <span className="text-muted-foreground flex-shrink-0">x{item.quantity}</span>
                                             </div>
                                         ))}
@@ -329,7 +350,7 @@ export function DashboardContent({
                                     </div>
                                     <div className="flex-1 md:px-12">
                                         <p className="text-sm font-medium">
-                                            {order.order_items.map((i: any) => i.books.title).join(", ")}
+                                            {order.order_items.map(orderItemLabel).join(", ")}
                                         </p>
                                     </div>
                                     <div className="text-right">
@@ -416,9 +437,18 @@ export function DashboardContent({
                             </form>
                         </Card>
 
+                        {LIVE_USERNAMES && (
+                            <>
+                                <h2 className="font-display text-3xl tracking-wider uppercase mb-2 mt-12">Komet Arcade</h2>
+                                <Card className="p-8">
+                                    <ArcadeUsername />
+                                </Card>
+                            </>
+                        )}
+
                         <h2 className="font-display text-3xl tracking-wider uppercase mb-2 mt-12">Transmission Membership</h2>
                         <Card className="p-8 border-primary/20 bg-card/50">
-                            {subscription && (subscription.status === 'active' || subscription.status === 'past_due' || subscription.status === 'trialing') && !subscription.expires_at ? (
+                            {membership === 'active' ? (
                                 <div className="space-y-6">
                                     <div className="flex justify-between items-start">
                                         <div>
@@ -472,7 +502,7 @@ export function DashboardContent({
                                         </Dialog>
                                     </div>
                                 </div>
-                            ) : (subscription?.status === 'cancelled' || subscription?.expires_at) ? (
+                            ) : membership === 'ending' ? (
                                 <div className="space-y-6">
                                     <div className="p-5 bg-secondary/10 border border-secondary/30 rounded-lg">
                                         <div className="flex items-center gap-2 mb-2">
@@ -491,6 +521,25 @@ export function DashboardContent({
                                             {isCancelling ? "ESTABLISHING..." : "RE-ACTIVATE TRANSMISSIONS"}
                                         </Button>
                                     </div>
+                                </div>
+                            ) : membership === 'rejoin' ? (
+                                <div className="text-center py-8 space-y-6">
+                                    <div>
+                                        <p className="font-bold uppercase tracking-widest text-secondary mb-2">
+                                            {subscription?.status === 'past_due' ? "Your last payment didn't go through" : "Your membership has ended"}
+                                        </p>
+                                        <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                                            You've already paid the enrollment fee, so coming back is just $3.99 — nothing owed for the time away.
+                                        </p>
+                                    </div>
+                                    <Button className="px-12 font-bold tracking-widest" onClick={() => setShowRejoin(true)}>
+                                        REJOIN FOR $3.99
+                                    </Button>
+                                    <RejoinModal
+                                        isOpen={showRejoin}
+                                        onClose={() => setShowRejoin(false)}
+                                        onNeedsFullJoin={() => router.push('/book-club')}
+                                    />
                                 </div>
                             ) : (
                                 <div className="text-center py-8 space-y-6">

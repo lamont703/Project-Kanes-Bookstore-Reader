@@ -2,6 +2,7 @@ import { stripe } from '../_shared/stripe-client.ts'
 import { createAuthClient } from '../_shared/supabase-client.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 import { createErrorResponse } from '../_shared/errors.ts'
+import { hasPaidEnrollment, liveClubSubscriptions, type StripeLike } from '../_shared/rejoin.ts'
 
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') {
@@ -58,7 +59,30 @@ Deno.serve(async (req) => {
             await supabase.from('users').update({ stripe_customer_id: customerId }).eq('id', user.id)
         }
 
-        // 2. Create Payment Intent for $49.99 (Initial Fee)
+        // 2. Never take the $49.99 twice, and never start a second membership.
+        //    Someone who already paid it is sent to rejoin ($3.99) instead; a
+        //    current member is told they already are. The browser shows the
+        //    right button, but this is the check that counts.
+        const { data: subRow } = await supabase
+            .from('user_subscriptions')
+            .select('plan, status, stripe_subscription_id, initial_fee_paid')
+            .eq('user_id', user.id)
+            .maybeSingle()
+
+        const priceId = Deno.env.get('STRIPE_PREMIUM_RECURRING_PRICE_ID') ?? ''
+        const live = await liveClubSubscriptions(stripe as unknown as StripeLike, customerId, user.id, priceId)
+        if (live.some((s) => s.status === 'active' || s.status === 'trialing') ||
+            (subRow?.plan === 'premium' && subRow?.status === 'active')) {
+            return createErrorResponse(409, 'ALREADY_MEMBER', 'You are already a Book Club member.')
+        }
+
+        const enrollment = await hasPaidEnrollment(stripe as unknown as StripeLike, subRow ?? null, customerId, user.id)
+        if (enrollment.paid) {
+            return createErrorResponse(409, 'REJOIN_AVAILABLE',
+                'You have already paid the enrollment fee, so you can rejoin for $3.99 instead.')
+        }
+
+        // 3. Create Payment Intent for $49.99 (Initial Fee)
         const paymentIntent = await stripe.paymentIntents.create({
             amount: 4999,
             currency: 'usd',
