@@ -60,6 +60,8 @@ interface OrderItem {
     unit_price: number
     book_variants: {
         format: string
+        /** Apparel size the customer picked (lowercase enum, e.g. "m"); null for unsized items. */
+        size: string | null
         books: {
             title: string
             author: string
@@ -141,6 +143,7 @@ function getFormatLabel(format: string) {
         case "paper_book": return "Paperback"
         case "ebook": return "eBook"
         case "komet_card": return "Komet Card"
+        case "merch": return "Merch"
         default: return format
     }
 }
@@ -454,10 +457,21 @@ function OrderCard({
                                                 {item.book_variants?.books?.title ?? "Unknown Book"}
                                             </p>
                                             <p className="text-xs text-muted-foreground">
-                                                by {item.book_variants?.books?.author ?? "Unknown"} ·{" "}
+                                                {/* Merch has no author; "by Unknown" on a T-shirt reads like an error. */}
+                                                {item.book_variants?.books?.author && (
+                                                    <>by {item.book_variants.books.author} ·{" "}</>
+                                                )}
                                                 <span className="text-primary/80">
                                                     {getFormatLabel(item.book_variants?.format ?? "")}
                                                 </span>
+                                                {item.book_variants?.size && (
+                                                    <>
+                                                        {" "}·{" "}
+                                                        <span className="font-semibold text-foreground">
+                                                            Size {item.book_variants.size.toUpperCase()}
+                                                        </span>
+                                                    </>
+                                                )}
                                             </p>
                                         </div>
                                         <div className="text-right shrink-0">

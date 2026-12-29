@@ -46,6 +46,7 @@ export default async function AdminOrdersPage() {
                 unit_price,
                 book_variants:variant_id (
                     format,
+                    size,
                     books:book_id (
                         title,
                         author

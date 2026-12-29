@@ -28,6 +28,17 @@ import {
 } from "@/components/ui/dialog"
 import React from "react"
 
+/**
+ * An order line as the customer sees it: the title, plus the size for apparel.
+ * The size lives on the variant that was ordered (book_variants.size), which
+ * order_items.variant_id keeps alive — ordered variants can't be deleted.
+ */
+function orderItemLabel(item: any): string {
+    const title = item.books?.title ?? "Item"
+    const size = item.book_variants?.size
+    return size ? `${title} (Size ${String(size).toUpperCase()})` : title
+}
+
 interface DashboardContentProps {
     initialUser: any
     initialLibrary: any[]
@@ -235,7 +246,7 @@ export function DashboardContent({
                                     <div className="p-4 space-y-3">
                                         {mostRecentOrder.order_items.map((item: any, idx: number) => (
                                             <div key={idx} className="flex justify-between items-center text-sm">
-                                                <span className="truncate pr-4">{item.books.title}</span>
+                                                <span className="truncate pr-4">{orderItemLabel(item)}</span>
                                                 <span className="text-muted-foreground flex-shrink-0">x{item.quantity}</span>
                                             </div>
                                         ))}
@@ -331,7 +342,7 @@ export function DashboardContent({
                                     </div>
                                     <div className="flex-1 md:px-12">
                                         <p className="text-sm font-medium">
-                                            {order.order_items.map((i: any) => i.books.title).join(", ")}
+                                            {order.order_items.map(orderItemLabel).join(", ")}
                                         </p>
                                     </div>
                                     <div className="text-right">
