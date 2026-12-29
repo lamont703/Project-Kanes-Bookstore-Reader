@@ -9,6 +9,8 @@ import { Star, Check, Crown, Clock, Video, MapPin, Users, Globe, Calendar } from
 import Link from "next/link"
 import Image from "next/image"
 import { SubscriptionModal } from "@/components/subscription-modal"
+import { RejoinModal } from "@/components/rejoin-modal"
+import { hasAccess, type MembershipState } from "@/lib/book-club/membership"
 import { useAuth } from "@/context/auth-context"
 import { RsvpModal } from "@/app/book-club/events/rsvp-modal"
 
@@ -18,6 +20,8 @@ interface BookClubContentProps {
     pastSelections: any[]
     events: any[]
     subscription: any
+    /** From membershipState() on the server: which call to action to show. */
+    membership: MembershipState
     eligibleBooks: any[]
     userRsvps?: string[]
     /** Editable page copy. Null when the database has not been seeded. */
@@ -80,13 +84,19 @@ export function BookClubContent({
     pastSelections,
     events,
     subscription,
+    membership,
     eligibleBooks,
     userRsvps = [],
     copy = null
 }: BookClubContentProps) {
     const [isModalOpen, setIsModalOpen] = useState(false)
+    const [isRejoinOpen, setIsRejoinOpen] = useState(false)
     const { user } = useAuth()
-    const isMember = subscription?.plan === 'premium'
+    // Was plan === 'premium' alone, which treated a cancelled or past-due member
+    // as in — no join button, while the middleware shut them out of the member
+    // pages. Access is plan premium AND status active, as everywhere else.
+    const isMember = hasAccess(membership)
+    const canRejoin = membership === 'rejoin'
 
     /**
      * The benefit cards, from the page document when it has them.
@@ -160,15 +170,30 @@ export function BookClubContent({
                             {copyOf(copy, "bookclub-hero", "intro", "Unlock the full Komet Book experience.")}
                         </p>
 
-                        <div className="flex flex-col items-center justify-center gap-2">
-                            <div className="flex items-baseline gap-2">
-                                <span className="font-display text-6xl text-primary">$49.99</span>
-                                <span className="text-xl text-muted-foreground">initial</span>
+                        {canRejoin ? (
+                            <div className="flex flex-col items-center justify-center gap-2">
+                                <div className="flex items-baseline gap-2">
+                                    <span className="font-display text-6xl text-primary">$3.99</span>
+                                    <span className="text-xl text-muted-foreground">to rejoin</span>
+                                </div>
+                                <p className="text-lg text-muted-foreground">No new enrollment fee • Cancel anytime</p>
                             </div>
-                            <p className="text-lg text-muted-foreground">then $3.99/month • Cancel anytime</p>
-                        </div>
+                        ) : (
+                            <div className="flex flex-col items-center justify-center gap-2">
+                                <div className="flex items-baseline gap-2">
+                                    <span className="font-display text-6xl text-primary">$49.99</span>
+                                    <span className="text-xl text-muted-foreground">initial</span>
+                                </div>
+                                <p className="text-lg text-muted-foreground">then $3.99/month • Cancel anytime</p>
+                            </div>
+                        )}
 
-                        {!isMember ? (
+                        {canRejoin ? (
+                            <Button size="lg" className="text-lg px-10 animate-pulse-glow" onClick={() => setIsRejoinOpen(true)}>
+                                <Star className="w-5 h-5 mr-2" />
+                                Rejoin for $3.99
+                            </Button>
+                        ) : !isMember ? (
                             <Button size="lg" className="text-lg px-10 animate-pulse-glow" onClick={() => setIsModalOpen(true)}>
                                 <Star className="w-5 h-5 mr-2" />
                                 Subscribe Now
@@ -422,7 +447,22 @@ export function BookClubContent({
                 </section>
             </div>
 
-            <SubscriptionModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+            <SubscriptionModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                onRejoinAvailable={() => {
+                    setIsModalOpen(false)
+                    setIsRejoinOpen(true)
+                }}
+            />
+            <RejoinModal
+                isOpen={isRejoinOpen}
+                onClose={() => setIsRejoinOpen(false)}
+                onNeedsFullJoin={() => {
+                    setIsRejoinOpen(false)
+                    setIsModalOpen(true)
+                }}
+            />
         </div>
     )
 }

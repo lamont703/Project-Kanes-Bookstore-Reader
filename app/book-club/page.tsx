@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/nav/site-footer"
 import { BookClubContent } from "@/components/book-club-content"
 import { sortSelections, getCurrentStatus, isEventPast } from "@/lib/book-club-utils"
 import { getPublishedPage, type PageDocument } from "@/lib/page-content"
+import { membershipState } from "@/lib/book-club/membership"
 
 export default async function BookClubPage({
   previewDocument,
@@ -120,6 +121,9 @@ export default async function BookClubPage({
         pastSelections={pastSelections}
         events={events || []}
         subscription={subscription}
+        // Decided here on the server from the member's own row; the rejoin
+        // function re-checks against Stripe before anything is charged.
+        membership={membershipState(subscription)}
         eligibleBooks={eligibleBooks || []}
         userRsvps={userRsvps}
         copy={copyDoc}

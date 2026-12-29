@@ -438,6 +438,14 @@ async function handleSubscriptionUpdate(supabase: any, subscription: any) {
         console.error('Error updating subscription in DB:', error)
     }
 
+    // A rejoin retires the member's old past-due/unpaid subscription on its way
+    // to starting the new $3.99 one (_shared/rejoin.ts tags it first). That is
+    // not the member leaving, so no "your membership was cancelled" email.
+    if (subscription.status === 'canceled' && subscription.metadata?.superseded_by_rejoin === 'true') {
+        console.log(`[stripe-webhook] ${subscription.id} replaced by a rejoin; no cancellation email`)
+        return
+    }
+
     if (subscription.status === 'canceled') {
         // Trigger Cancellation Email via GHL
         const { data: sub } = await supabase
@@ -465,6 +473,12 @@ async function handleSubscriptionUpdate(supabase: any, subscription: any) {
 
 async function handleInvoiceFailure(supabase: any, invoice: any) {
     if (!invoice.subscription) return
+
+    // The first invoice of a new subscription is paid on screen (a rejoin's
+    // $3.99): a declined card shows its error right there and nothing is lost,
+    // so an email saying a payment failed would only alarm. Renewals
+    // (billing_reason 'subscription_cycle') still email as before.
+    if (invoice.billing_reason === 'subscription_create') return
 
     const { data: sub } = await supabase
         .from('user_subscriptions')

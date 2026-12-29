@@ -27,6 +27,8 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog"
 import React from "react"
+import { RejoinModal } from "@/components/rejoin-modal"
+import { membershipState } from "@/lib/book-club/membership"
 
 /**
  * An order line as the customer sees it: the title, plus the size for apparel.
@@ -67,6 +69,11 @@ export function DashboardContent({
     const [subscription, setSubscription] = useState(initialSubscription)
     const [isCancelling, setIsCancelling] = useState(false)
     const [showCancelDialog, setShowCancelDialog] = useState(false)
+    const [showRejoin, setShowRejoin] = useState(false)
+    // Which membership panel to show. Was a status check that ignored plan, so
+    // every free account (its row is plan 'free', status 'active') was shown as
+    // an "Elite Member" with a Terminate button.
+    const membership = membershipState(subscription)
     // This screen shows the viewed member's library and subscription during a
     // View As session, but every write below would still run as the admin.
     const blockedByViewAs = useViewAsGuard()
@@ -89,9 +96,10 @@ export function DashboardContent({
             toast.success("Subscription scheduled for decommissioning.")
 
             // Update local state to reflect the change immediately
+            // Still active until the paid month ends (cancel_at_period_end);
+            // the end date is what moves this panel to "ending".
             setSubscription((prev: any) => ({
                 ...prev,
-                status: 'cancelled',
                 expires_at: data?.cancelAt
             }))
             setShowCancelDialog(false)
@@ -440,7 +448,7 @@ export function DashboardContent({
 
                         <h2 className="font-display text-3xl tracking-wider uppercase mb-2 mt-12">Transmission Membership</h2>
                         <Card className="p-8 border-primary/20 bg-card/50">
-                            {subscription && (subscription.status === 'active' || subscription.status === 'past_due' || subscription.status === 'trialing') && !subscription.expires_at ? (
+                            {membership === 'active' ? (
                                 <div className="space-y-6">
                                     <div className="flex justify-between items-start">
                                         <div>
@@ -494,7 +502,7 @@ export function DashboardContent({
                                         </Dialog>
                                     </div>
                                 </div>
-                            ) : (subscription?.status === 'cancelled' || subscription?.expires_at) ? (
+                            ) : membership === 'ending' ? (
                                 <div className="space-y-6">
                                     <div className="p-5 bg-secondary/10 border border-secondary/30 rounded-lg">
                                         <div className="flex items-center gap-2 mb-2">
@@ -513,6 +521,25 @@ export function DashboardContent({
                                             {isCancelling ? "ESTABLISHING..." : "RE-ACTIVATE TRANSMISSIONS"}
                                         </Button>
                                     </div>
+                                </div>
+                            ) : membership === 'rejoin' ? (
+                                <div className="text-center py-8 space-y-6">
+                                    <div>
+                                        <p className="font-bold uppercase tracking-widest text-secondary mb-2">
+                                            {subscription?.status === 'past_due' ? "Your last payment didn't go through" : "Your membership has ended"}
+                                        </p>
+                                        <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                                            You've already paid the enrollment fee, so coming back is just $3.99 — nothing owed for the time away.
+                                        </p>
+                                    </div>
+                                    <Button className="px-12 font-bold tracking-widest" onClick={() => setShowRejoin(true)}>
+                                        REJOIN FOR $3.99
+                                    </Button>
+                                    <RejoinModal
+                                        isOpen={showRejoin}
+                                        onClose={() => setShowRejoin(false)}
+                                        onNeedsFullJoin={() => router.push('/book-club')}
+                                    />
                                 </div>
                             ) : (
                                 <div className="text-center py-8 space-y-6">
