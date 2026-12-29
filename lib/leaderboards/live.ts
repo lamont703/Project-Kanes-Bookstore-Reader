@@ -24,6 +24,18 @@ export async function liveGetUsername(): Promise<string | null> {
     return data?.username ?? null
 }
 
+/**
+ * Asks the database for a site-made username (arcade_generated_usernames.sql):
+ * the player's own if they already have one, otherwise a new one. Any failure,
+ * including that update not having run yet, comes back as ok: false, and the
+ * post box then asks the player to pick a name the way it always has.
+ */
+export async function liveEnsureUsername(): Promise<{ ok: true; username: string } | { ok: false }> {
+    const { data, error } = await createClient().rpc("arcade_generate_username")
+    if (error || typeof data !== "string" || !data) return { ok: false }
+    return { ok: true, username: data }
+}
+
 export async function liveSetUsername(username: string): Promise<{ ok: boolean; error?: string }> {
     const id = await myId()
     if (!id) return { ok: false, error: "Sign in to choose a username." }

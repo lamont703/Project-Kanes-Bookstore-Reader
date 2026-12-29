@@ -27,6 +27,7 @@ import {
     BOARD_PERIODS,
     BOARDS,
     PERIOD_PHRASE,
+    ensureUsername,
     formatClock,
     getBoard,
     getUsername,
@@ -97,6 +98,8 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
     const [busy, setBusy] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const [result, setResult] = React.useState<PostResult | null>(null)
+    // No username yet: the site gives them one unless they ask to pick their own.
+    const [picking, setPicking] = React.useState(false)
 
     // A new run gets a fresh box.
     const key = `${run.game}:${run.score}:${run.seconds}:${run.moves ?? ""}`
@@ -115,6 +118,20 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
         pendingRun.clear()
         setResult(res)
         window.dispatchEvent(new CustomEvent<Run>(POSTED_EVENT, { detail: run }))
+    }
+
+    // KD: the site makes the username. If it can't (sample mode, or the
+    // database update hasn't run), fall back to asking for one, as before.
+    const postWithGivenName = async () => {
+        if (blockedByViewAs("Posting scores is")) return
+        setBusy(true)
+        setError(null)
+        const given = await ensureUsername()
+        setBusy(false)
+        if (!given.ok) return setPicking(true)
+        setName(given.username)
+        window.dispatchEvent(new CustomEvent<string>(RENAMED_EVENT, { detail: given.username }))
+        await post(given.username)
     }
 
     const chooseAndPost = async (e: React.FormEvent) => {
@@ -144,6 +161,7 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
                     {drawLabel(run) ? ` · ${drawLabel(run)}` : ""}
                     {result.personalBest ? " · new personal best" : ""}
                 </p>
+                {name && <p className="mt-1 text-[10px] text-zinc-400">as {name} · change it under the board</p>}
             </div>
         )
     }
@@ -160,6 +178,32 @@ export function PostScore({ run, className }: { run: Run; className?: string }) 
                     Sign in to post your score
                 </Link>
                 <p className="mt-1.5 text-[10px] text-zinc-400">Or create a free account. Only your username is shown.</p>
+            </div>
+        )
+    }
+
+    if (!name && !picking) {
+        return (
+            <div className={box}>
+                <button
+                    type="button"
+                    disabled={busy}
+                    onClick={postWithGivenName}
+                    className="rounded-md bg-amber-400 px-3 py-1.5 font-semibold text-black hover:bg-amber-300 disabled:opacity-50"
+                >
+                    {busy ? "Posting…" : "Post to leaderboard"}
+                </button>
+                <p className={cn("mt-1.5 text-[10px]", error ? "text-red-400" : "text-zinc-400")}>
+                    {error ?? "We'll give you a username. Change it any time."}{" "}
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPicking(true)}
+                        className="underline decoration-zinc-500 underline-offset-2 hover:text-zinc-200"
+                    >
+                        Pick my own
+                    </button>
+                </p>
             </div>
         )
     }
@@ -377,7 +421,10 @@ export function ArcadeUsername() {
                 </Button>
             </div>
             <p role="status" className={cn("text-xs", message?.error ? "text-destructive" : "text-muted-foreground")}>
-                {message?.text ?? "Shown on the game leaderboards instead of your name. Letters, numbers and _ only."}
+                {message?.text ??
+                    (name
+                        ? "Shown on the game leaderboards instead of your name. Letters, numbers and _ only."
+                        : "Shown on the game leaderboards instead of your name. Leave it and we'll give you one when you post your first score.")}
             </p>
         </form>
     )
