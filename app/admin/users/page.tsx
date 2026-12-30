@@ -456,9 +456,11 @@ export default function AdminUsersPage() {
         toast.error(body.error ?? "Couldn't delete the browsing history.")
         return
       }
-      if (body.trackingTables === false) toast.success("Nothing to delete: browsing isn't being recorded yet.")
-      else if (!body.deletedEvents && !body.deletedBrowsers) toast.success("Nothing to delete: no browsing was saved for this customer.")
-      else toast.success(`Deleted ${body.deletedEvents} saved ${body.deletedEvents === 1 ? "event" : "events"} and ${body.deletedBrowsers} linked ${body.deletedBrowsers === 1 ? "browser" : "browsers"}.`)
+      const searches = Number(body.deletedSearches ?? 0)
+      const searchPart = `${searches} saved ${searches === 1 ? "search" : "searches"}`
+      if (body.trackingTables === false && !searches) toast.success("Nothing to delete: browsing isn't being recorded yet.")
+      else if (!body.deletedEvents && !body.deletedBrowsers && !searches) toast.success("Nothing to delete: no browsing or searches were saved for this customer.")
+      else toast.success(`Deleted ${body.deletedEvents ?? 0} saved ${body.deletedEvents === 1 ? "event" : "events"}, ${body.deletedBrowsers ?? 0} linked ${body.deletedBrowsers === 1 ? "browser" : "browsers"} and ${searchPart}.`)
       setBrowsingUser(null)
     } catch {
       toast.error("Couldn't delete the browsing history.")
@@ -750,7 +752,8 @@ export default function AdminUsersPage() {
             <DialogDescription>
               This permanently deletes the pages, books and products {browsingUser?.name || "this customer"} looked at,
               their searches and cart adds, from every browser linked to their account. It can&apos;t be undone.
-              Their account, orders, library and Book Club access are not touched.
+              Their account, orders, library and Book Club access are not touched. Searches saved without a name
+              can&apos;t be traced to them, so those stay.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

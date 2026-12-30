@@ -22,14 +22,23 @@ import {
     writeConsent,
 } from "@/lib/consent"
 import { cn } from "@/lib/utils"
-import { TRACKING_ENABLED } from "@/lib/analytics/config"
+import { SEARCH_LOG_ENABLED, TRACKING_ENABLED } from "@/lib/analytics/config"
 
 /**
- * The wording. The TRACKING_ENABLED half is the DRAFT in
- * docs/tracking-privacy-wording.md: customers see it only once tracking is
- * switched on, which waits for that wording to be approved.
+ * The wording, in three versions: the search log on (which needs tracking on
+ * too), tracking on, and neither. Each matches what the Privacy Policy says
+ * at that stage.
  */
-const WORDING = TRACKING_ENABLED
+const WORDING = SEARCH_LOG_ENABLED
+    ? {
+          // Approved by Lamont 2026-12-30 (docs/site-search-report-plan.md, section 5).
+          // Shown only once the search log is switched on, with the policy wording live.
+          intro: "We use necessary cookies to run the site: sign-in, your cart and checkout. With your OK we'd also like to record which pages, books and products you look at, to improve the store, and, if you're signed in, save that to your account so we can tailor what we send you. Nothing optional runs unless you turn it on, except that we count what's typed in the search box, with nothing that identifies you.",
+          analytics: "Records the pages, books and products you look at and what you add to your cart. Not linked to your account. Helps us improve the store.",
+          marketing: "If you're signed in, saves what you browse and search to your account, including browsing on this device since you turned this on, so we can tailor our emails and offers. Turn it off any time; unsubscribe from emails any time.",
+          marketingGpc: "Your browser sends a Global Privacy Control signal, so this starts off. Turn it on only if you want your browsing saved to your account.",
+      }
+    : TRACKING_ENABLED
     ? {
           intro: "We use necessary cookies to run the site: sign-in, your cart and checkout. With your OK we'd also like to record which pages, books and products you look at, to improve the store, and, if you're signed in, save that to your account so we can tailor what we send you. Nothing optional runs unless you turn it on.",
           analytics: "Records the pages, books and products you look at, what you search for and what you add to your cart. Not linked to your account. Helps us improve the store.",

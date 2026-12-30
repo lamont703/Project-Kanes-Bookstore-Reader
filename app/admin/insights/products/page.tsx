@@ -6,6 +6,7 @@ import { getInsights, parsePeriod, type Column, type PeriodParams } from "@/lib/
 import { isAdminRole } from "@/lib/roles"
 import { liveSectionsForViewer } from "@/lib/insights"
 import { LookVsSellSection } from "@/components/admin/insights/interest-sections"
+import { getSearchLog } from "@/lib/insights/searches"
 
 const PRODUCT_COLUMNS: Column[] = [
     { key: "product", label: "Product" },
@@ -26,7 +27,9 @@ const PRODUCT_COLUMNS: Column[] = [
  */
 export default async function InsightsProductsPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
     const period = parsePeriod(await searchParams)
-    const [{ products, traffic }, role, live] = await Promise.all([getInsights(period), getEffectiveRole(), liveSectionsForViewer()])
+    // The search log is admins only (getSearchLog returns null for anyone else),
+    // so employees keep the sample list until KD decides (plan, question 6).
+    const [{ products, traffic }, role, live, searchLog] = await Promise.all([getInsights(period), getEffectiveRole(), liveSectionsForViewer(), getSearchLog(period)])
     const showRevenue = isAdminRole(role)
     const columns = showRevenue ? PRODUCT_COLUMNS : PRODUCT_COLUMNS.filter((c) => c.key !== "revenue")
     const rows = showRevenue ? products.products : products.products.map(({ revenue: _revenue, ...rest }) => rest)
@@ -35,7 +38,10 @@ export default async function InsightsProductsPage({ searchParams }: { searchPar
     const byViews = [...products.products].sort((a, b) => Number(b.views) - Number(a.views))
     const popular = byViews.slice(0, Math.ceil(byViews.length / 2))
     const browsedNotBought = [...popular].sort((a, b) => Number(a.conversion) - Number(b.conversion)).slice(0, 3)
-    const notCarried = traffic.searches.filter((s) => s.results !== null && Number(s.results) === 0)
+    // Every term the store has nothing for, not just the most searched.
+    const notCarried = searchLog
+        ? searchLog.terms.filter((t) => t.status === "Not carried")
+        : traffic.searches.filter((s) => s.results !== null && Number(s.results) === 0)
 
     return (
         <div className="space-y-8">
@@ -92,6 +98,7 @@ export default async function InsightsProductsPage({ searchParams }: { searchPar
                         columns={[
                             { key: "term", label: "Search" },
                             { key: "searches", label: "Times searched", format: "number" },
+                            ...(searchLog ? [{ key: "lastSearched", label: "Last searched" }] : []),
                         ]}
                         rows={notCarried}
                     />

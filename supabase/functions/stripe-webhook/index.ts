@@ -137,23 +137,15 @@ async function handlePaymentSuccess(supabase: any, paymentIntent: any) {
         }
 
         // 3. Trigger Order Confirmation Email (GHL Tagging)
-        try {
-            await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/email-ops`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
-                    'apikey': Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-                },
-                body: JSON.stringify({
-                    event: 'ORDER_CONFIRMED',
-                    userId: order.user_id,
-                    metadata: { orderId: order.id }
-                })
-            })
-        } catch (e) {
-            console.error('Failed to trigger email-ops for order confirmation:', e)
-        }
+        //
+        // email-ops adds order-confirmed and order-id-<id> to the buyer's
+        // GoHighLevel contact and reads them back. This used to be fire and
+        // forget: a failure was never noticed (Sep 14 and Dec 18 orders went
+        // untagged). Now the answer is checked, tried once more if the tags
+        // didn't land, and logged loudly if they still didn't. The webhook
+        // still answers 200: failing it would make Stripe resend the whole
+        // event, and fulfilment (stock in particular) must not run twice.
+        await tagOrderConfirmed(order)
     }
 
     // Handle Subscription Initial Payment (from create-subscription function)
@@ -501,4 +493,38 @@ async function handleInvoiceFailure(supabase: any, invoice: any) {
             })
         })
     }
+}
+
+/** Ask email-ops to tag the order's contact, and check the tags landed. Never throws. */
+async function tagOrderConfirmed(order: { id: string; user_id: string }) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+            const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/email-ops`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+                    'apikey': Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+                },
+                body: JSON.stringify({
+                    event: 'ORDER_CONFIRMED',
+                    userId: order.user_id,
+                    metadata: { orderId: order.id }
+                })
+            })
+            const body = await res.json().catch(() => null)
+            if (res.ok && body?.success && body?.verified !== false) {
+                if (attempt > 1) console.log(`Order ${order.id}: GoHighLevel tags added on attempt ${attempt}`)
+                return
+            }
+            console.error(
+                `⚠️ Order ${order.id}: GoHighLevel tags not confirmed (attempt ${attempt}, HTTP ${res.status})`,
+                body?.error ?? (body?.missingTags ? `missing: ${body.missingTags.join(', ')}` : '')
+            )
+        } catch (e) {
+            console.error(`⚠️ Order ${order.id}: couldn't reach email-ops (attempt ${attempt}):`, e instanceof Error ? e.message : e)
+        }
+        if (attempt === 1) await new Promise((r) => setTimeout(r, 2000))
+    }
+    console.error(`❌ Order ${order.id}: order-confirmed and order-id tags were NOT added in GoHighLevel. Add them by hand.`)
 }

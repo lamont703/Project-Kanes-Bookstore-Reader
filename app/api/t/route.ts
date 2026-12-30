@@ -20,6 +20,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
 import { CONSENT_COOKIE, CONSENT_VERSION } from "@/lib/consent"
 import {
+    BOT_RE,
     EVENT_NAMES,
     MAX_EVENTS_PER_BATCH,
     PROP_KEYS,
@@ -31,7 +32,6 @@ import {
 } from "@/lib/analytics/config"
 
 const MAX_BODY_BYTES = 32_000
-const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|headless|lighthouse|monitor|curl|wget|python-requests/i
 
 const done = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } })
 
