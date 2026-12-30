@@ -37,9 +37,14 @@ export const VISITOR_MAX_AGE_SECONDS = 60 * 60 * 24 * 180
 
 export const MAX_EVENTS_PER_BATCH = 50
 
-/** Admin pages are staff at work, not customers browsing: never recorded. */
+/**
+ * Staff at work, not customers browsing: never recorded. That is the admin
+ * panel and /preview, where admins look at page drafts before publishing.
+ */
+const UNTRACKED_PREFIXES = ["/admin", "/preview"]
+
 export function isUntrackedPath(path: string): boolean {
-    return path === "/admin" || path.startsWith("/admin/")
+    return UNTRACKED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

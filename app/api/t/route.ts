@@ -6,7 +6,7 @@
  *   - Consent comes from the kk_consent cookie, not the request body. No
  *     analytics consent, nothing is written.
  *   - Event names, paths and props are checked against fixed lists; the page
- *     type is worked out here from the path. Admin pages are dropped.
+ *     type is worked out here from the path. Admin and preview pages are dropped.
  *   - The account comes from the sign-in cookie, and is attached only when the
  *     visitor also has marketing consent on (decided 2026-12-29). Without it
  *     the events are anonymous and are never linked later.
