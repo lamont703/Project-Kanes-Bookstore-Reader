@@ -13,6 +13,7 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server"
+import { getSearchLog, searchRowsForTraffic } from "@/lib/insights/searches"
 
 import { getEffectiveRole } from "@/lib/current-role"
 import { CSV_BOM, reportToCsv } from "@/lib/insights/csv"
@@ -48,6 +49,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const period = parsePeriod({ range: sp.get("range") ?? undefined, from: sp.get("from") ?? undefined, to: sp.get("to") ?? undefined })
     const insights = await getInsights(period)
     let data = insights[def.key] as unknown as Record<string, unknown>
+
+    // Site searches come from the search log once it has data (admins only).
+    if (def.key === "traffic") {
+        const searchLog = await getSearchLog(period)
+        if (searchLog) data = { ...data, searches: searchRowsForTraffic(searchLog), totalSearches: searchLog.total }
+    }
 
     // Employees never see revenue (KD, 2026-12-15).
     if (!isAdminRole(role) && def.key === "products") {

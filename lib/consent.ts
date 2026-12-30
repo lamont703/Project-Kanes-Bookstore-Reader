@@ -25,7 +25,7 @@
  * Browser-only helpers: they return "no consent" during server rendering.
  */
 
-import { TRACKING_ENABLED } from "@/lib/analytics/config"
+import { SEARCH_LOG_ENABLED, TRACKING_ENABLED } from "@/lib/analytics/config"
 
 export type ConsentCategory = "analytics" | "marketing"
 
@@ -43,8 +43,12 @@ export const CONSENT_COOKIE = "kk_consent"
  * 2 is the wording that says marketing consent links browsing to an account.
  * Switching tracking on therefore asks everyone again: a yes given to the old
  * wording never covered that.
+ *
+ * 3 is the wording that says searches are counted without a name, and that
+ * Marketing also saves searches to the account. Switching the search log on
+ * asks everyone again (Lamont, 2026-12-30).
  */
-export const CONSENT_VERSION = TRACKING_ENABLED ? 2 : 1
+export const CONSENT_VERSION = SEARCH_LOG_ENABLED ? 3 : TRACKING_ENABLED ? 2 : 1
 
 /** Whether a GPC signal overrides the visitor's own marketing choice. */
 export const GPC_OVERRIDES_CHOICE = !TRACKING_ENABLED

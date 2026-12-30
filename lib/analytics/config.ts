@@ -13,6 +13,26 @@
 
 export const TRACKING_ENABLED = process.env.NEXT_PUBLIC_FIRST_PARTY_TRACKING === "on"
 
+/**
+ * The site search log (docs/site-search-report-plan.md): every search on
+ * Browse is counted, with nothing that identifies the visitor unless they are
+ * signed in with Marketing on. OFF until NEXT_PUBLIC_SEARCH_LOG is "on", which
+ * waits for the Privacy Policy wording in that plan to be published. It needs
+ * tracking on too, because its wording builds on the tracking wording.
+ *
+ * While it is off: nothing is written to search_log, the cookie banner keeps
+ * its current words, nobody is asked for consent again, and searches are
+ * recorded as before (a "search" event, with Analytics consent only).
+ * Turning it on asks everyone for their choices again (lib/consent.ts).
+ *
+ * NEXT_PUBLIC_ because the cookie banner, which runs in the browser, must
+ * switch wording with it. Changing it needs a redeploy.
+ */
+export const SEARCH_LOG_ENABLED = TRACKING_ENABLED && process.env.NEXT_PUBLIC_SEARCH_LOG === "on"
+
+/** Requests that are crawlers, link previews or scripts, not people. */
+export const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|headless|lighthouse|monitor|curl|wget|python-requests/i
+
 export const EVENT_NAMES = ["session_start", "page_view", "item_view", "list_view", "filter", "search", "add_to_cart"] as const
 export type EventName = (typeof EVENT_NAMES)[number]
 

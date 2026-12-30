@@ -4,7 +4,7 @@ import { Search, SlidersHorizontal } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useTransition } from "react"
+import { useEffect, useRef, useTransition } from "react"
 
 export function BrowseFilters({ genres = [] }: { genres?: string[] }) {
     // "All" is a UI affordance, not a category, so it is not stored as one.
@@ -12,6 +12,9 @@ export function BrowseFilters({ genres = [] }: { genres?: string[] }) {
     const router = useRouter()
     const searchParams = useSearchParams()
     const [isPending, startTransition] = useTransition()
+    // The search waits until typing pauses, so each keystroke isn't a new page load.
+    const searchTimer = useRef<number | undefined>(undefined)
+    useEffect(() => () => window.clearTimeout(searchTimer.current), [])
 
     const currentGenre = searchParams.get("genre") || "All"
     const searchQuery = searchParams.get("q") || ""
@@ -47,9 +50,15 @@ export function BrowseFilters({ genres = [] }: { genres?: string[] }) {
                         className="pl-10 bg-card"
                         defaultValue={searchQuery}
                         onChange={(e) => {
-                            // Debounce or just update on enter
-                            // For simplicity in this refactor, we'll update quickly
-                            updateParams({ q: e.target.value || null })
+                            const value = e.target.value
+                            window.clearTimeout(searchTimer.current)
+                            searchTimer.current = window.setTimeout(() => updateParams({ q: value.trim() ? value : null }), 400)
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key !== "Enter") return
+                            window.clearTimeout(searchTimer.current)
+                            const value = e.currentTarget.value
+                            updateParams({ q: value.trim() ? value : null })
                         }}
                     />
                 </div>

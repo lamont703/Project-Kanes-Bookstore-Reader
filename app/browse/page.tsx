@@ -5,6 +5,10 @@ import type { Book } from "@/lib/types/book"
 import { createClient } from "@/lib/supabase/server"
 import { BrowseFilters } from "@/components/browse-filters"
 import { TrackSearch } from "@/components/analytics/track-view"
+import { RecordSearch } from "@/components/analytics/record-search"
+import { SEARCH_LOG_ENABLED } from "@/lib/analytics/config"
+import { bookSearchFilter, cleanQuery, containsPattern } from "@/lib/search/catalog-search"
+import Image from "next/image"
 import { BrowsePagination } from "@/components/browse-pagination"
 import { DEFAULT_PER_PAGE, PER_PAGE_OPTIONS } from "@/lib/browse-options"
 import { getPublishedPage, findSection, isHidden, setting, type PageDocument } from "@/lib/page-content"
@@ -26,7 +30,9 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
   const header = findSection(copyDoc, "browse-header")
   const genres = await getActiveGenres()
   const genre = (params.genre as string) || "All"
-  const query = (params.q as string) || ""
+  // Cleaned once and used everywhere below: the search, the merch matches and
+  // the search log all see the same text (lib/search/catalog-search.ts).
+  const query = cleanQuery(params.q as string)
   const sort = (params.sort as string) || "title"
 
   // Page size comes from the URL but is not trusted: only the offered options
@@ -62,10 +68,27 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
     dbQuery = dbQuery.eq('genre', genre)
   }
 
-  // Author or Title search
+  // Author or title search. Escaped and quoted, so commas, brackets, % and _
+  // are searched for as typed instead of breaking the filter (which used to
+  // show "no results" without saying why).
   if (query) {
-    dbQuery = dbQuery.or(`title.ilike.%${query}%,author.ilike.%${query}%`)
+    dbQuery = dbQuery.or(bookSearchFilter(query))
   }
+
+  // Merch whose name matches, so a search for a tee or a hoodie finds it
+  // (Lamont, 2026-12-30). Shown under the books whatever the genre filter,
+  // since merch has no genre. Up to 12, with a link to the rest on More Funk.
+  const merchSearch = query
+    ? supabase
+        .from('books')
+        .select('id, title, cover_image_url, book_variants (price, is_in_stock)', { count: 'exact' })
+        .eq('status', 'published')
+        .is('deleted_at', null)
+        .eq('product_type', 'merch')
+        .ilike('title', containsPattern(query))
+        .order('title', { ascending: true })
+        .limit(12)
+    : null
 
   // Sorting.
   //
@@ -106,9 +129,17 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
   // can be chosen. The explicit upper bound keeps that honest — PostgREST caps
   // rows anyway, and a silent truncation would quietly drop books from the sort.
   const from = (page - 1) * perPage
-  const { data, error, count } = needsFullSet
-    ? await dbQuery.range(0, 999)
-    : await dbQuery.range(from, from + perPage - 1)
+  const [{ data, error, count }, merchResult] = await Promise.all([
+    needsFullSet ? dbQuery.range(0, 999) : dbQuery.range(from, from + perPage - 1),
+    merchSearch,
+  ])
+  if (merchResult?.error) console.error("❌ Merch search failed:", merchResult.error.message)
+  const merch = ((merchResult?.data ?? []) as { id: string; title: string; cover_image_url: string | null; book_variants: { price: number; is_in_stock: boolean }[] | null }[])
+    .map((m) => {
+      const prices = (m.book_variants ?? []).filter((v) => v.is_in_stock).map((v) => Number(v.price))
+      return { id: m.id, title: m.title, image: m.cover_image_url, low: prices.length ? Math.min(...prices) : null, high: prices.length ? Math.max(...prices) : null }
+    })
+  const merchTotal = merchResult?.count ?? merch.length
 
   /**
    * Units sold per book, for the popularity sort only.
@@ -216,8 +247,11 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
 
         {/* Search and Filters (Client Component) */}
         <BrowseFilters genres={genres} />
-        {/* The admin draft preview is not a shopper searching. */}
-        {!previewDocument && query && <TrackSearch term={query} results={total} />}
+        {/* The admin draft preview is not a shopper searching. Once the search
+            log is on it replaces the "search" tracking event entirely. */}
+        {!previewDocument && query && (SEARCH_LOG_ENABLED
+          ? <RecordSearch term={query} genre={genre !== "All" ? genre : null} />
+          : <TrackSearch term={query} results={total} />)}
 
         {ordered.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -228,7 +262,11 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
         ) : (
           <div className="text-center py-16 animate-fade-in border-2 border-dashed border-border rounded-xl">
             <p className="text-xl text-muted-foreground mb-4 font-display">NO COSMIC VOLUMES DETECTED</p>
-            <p className="text-sm text-muted-foreground max-w-xs mx-auto mb-6">Your search criteria didn't yield any book signals from the galaxy.</p>
+            <p className="text-sm text-muted-foreground max-w-xs mx-auto mb-6">
+              {merch.length > 0
+                ? "No books matched, but we found merch. It's just below."
+                : "Your search criteria didn't yield any book signals from the galaxy."}
+            </p>
           </div>
         )}
 
@@ -240,6 +278,41 @@ export default async function BrowsePage({ searchParams, previewDocument }: Brow
           rangeStart={rangeStart}
           rangeEnd={rangeEnd}
         />
+
+        {merch.length > 0 && (
+          <section className="mt-12" aria-labelledby="merch-matches">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="merch-matches" className="font-display text-3xl uppercase tracking-wider text-secondary">
+                Merch matching “{query}”
+              </h2>
+              <a href="/morefunk" className="text-sm text-primary underline underline-offset-2">
+                {merchTotal > merch.length ? `See all merch (${merchTotal} match)` : "See all merch"}
+              </a>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+              {merch.map((m) => (
+                <a
+                  key={m.id}
+                  href={`/product/${m.id}`}
+                  className="group rounded-xl border border-border bg-card p-3 transition-colors hover:border-primary/50"
+                >
+                  <div className="aspect-square overflow-hidden rounded-lg bg-muted">
+                    {m.image ? (
+                      <Image src={m.image} alt={m.title} width={320} height={320} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">No image</div>
+                    )}
+                  </div>
+                  <h3 className="mt-2 line-clamp-2 text-sm font-semibold transition-colors group-hover:text-primary">{m.title}</h3>
+                  <p className="mt-1 text-sm font-bold text-primary">
+                    {m.low === null ? <span className="font-normal text-muted-foreground">Currently unavailable</span>
+                      : m.low === m.high ? `$${m.low.toFixed(2)}` : `$${m.low.toFixed(2)} – $${m.high!.toFixed(2)}`}
+                  </p>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       <SiteFooter mode="app" />
