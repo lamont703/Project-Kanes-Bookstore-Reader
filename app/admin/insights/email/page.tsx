@@ -3,6 +3,7 @@ import { MultiLineChart } from "@/components/admin/insights/charts"
 import { FigureTile, Note, Panel, Section, StatTile } from "@/components/admin/insights/kit"
 import { bucketHeading, formatCurrency, formatNumber, formatPercent } from "@/lib/insights/format"
 import { getInsights, parsePeriod, type PeriodParams } from "@/lib/insights"
+import { EmailSendsSection } from "@/components/admin/insights/interest-sections"
 
 /** Admin-only: GoHighLevel email performance (not in the employees' allowed paths, lib/roles.ts). */
 export default async function InsightsEmailPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
@@ -14,10 +15,13 @@ export default async function InsightsEmailPage({ searchParams }: { searchParams
 
     return (
         <div className="space-y-8">
+            <EmailSendsSection period={period} />
+
             <Note>
                 <p>
-                    Email numbers will come from GoHighLevel, which sends the emails. Sales are counted when someone arrives from an email
-                    link and buys in the same visit.
+                    <span className="font-semibold text-foreground">Everything below is sample data.</span> GoHighLevel&apos;s own email
+                    reports aren&apos;t connected, so these tiles and charts are made up to show how they could look. The real numbers are
+                    in &quot;Emails sent to interest groups&quot; above.
                 </p>
             </Note>
 

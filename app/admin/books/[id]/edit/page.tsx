@@ -1,4 +1,5 @@
 import { BookForm } from "@/components/admin/book-form"
+import { BookCharactersPicker } from "@/components/admin/book-characters-picker"
 import { Edit3 } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
 import { notFound } from "next/navigation"
@@ -57,6 +58,7 @@ export default async function EditBookPage({ params }: { params: Promise<{ id: s
             </div>
 
             <BookForm isEdit initialData={book} canDelete={isAdminRole(await getEffectiveRole())} />
+            <BookCharactersPicker bookId={book.id} />
         </div>
     )
 }

@@ -18,6 +18,9 @@ export default function NewBookPage() {
             </div>
 
             <BookForm />
+            <p className="mt-8 text-sm text-muted-foreground">
+                Characters in the book are marked after it&apos;s saved: open the book again from the catalog to tick them.
+            </p>
         </div>
     )
 }

@@ -6,7 +6,8 @@
  *   - every event linked to the account, and
  *   - every browser ever linked to it, with that browser's visits and events,
  *     including any it recorded before sign-in.
- * Orders, the account, its access and anything else stay untouched.
+ * Orders, the account, its access and anything else stay untouched. Then it
+ * updates the person's GoHighLevel interest tags, so browsing-based groups end.
  *
  * Before migration 20261231000000 has run there is nothing to delete; the route
  * says so instead of failing.
@@ -15,6 +16,7 @@
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/admin-api"
 import { UUID_RE } from "@/lib/analytics/config"
+import { runInterestSync } from "@/lib/interest-groups/server"
 
 // Postgres says 42P01; the Supabase API says PGRST205 ("not in the schema cache").
 const MISSING_TABLE = new Set(["42P01", "PGRST205"])
@@ -41,5 +43,14 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
         )
     }
 
-    return NextResponse.json({ deletedEvents: events.count ?? 0, deletedBrowsers: browsers.count ?? 0, trackingTables: true })
+    // Browsing-based interest groups end with the browsing (docs/interest-groups-plan.md).
+    // While tagging is switched off this does nothing; the next update puts it right.
+    const interest = await runInterestSync({ userId: id })
+
+    return NextResponse.json({
+        deletedEvents: events.count ?? 0,
+        deletedBrowsers: browsers.count ?? 0,
+        trackingTables: true,
+        interestTagsUpdated: interest.ok,
+    })
 }

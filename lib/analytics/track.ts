@@ -159,6 +159,27 @@ export function track(name: EventName, data: { bookId?: string | null; props?: E
  * Analytics consent was withdrawn: stop and forget this browser's ids.
  * What was already recorded stays (decided 2026-12-29); nothing new is sent.
  */
+/**
+ * Marketing was just turned off: tell the site, so any interest group this
+ * person joined by browsing ends straight away (docs/interest-groups-plan.md).
+ * Sends this browser's visitor id, read now, before anything clears it.
+ */
+export function reportMarketingOff() {
+    if (!TRACKING_ENABLED || typeof window === "undefined") return
+    const visitorId = readCookie(VISITOR_COOKIE)
+    try {
+        void fetch("/api/consent/marketing-off", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(visitorId ? { visitorId } : {}),
+            credentials: "same-origin",
+            keepalive: true,
+        }).catch(() => {})
+    } catch {
+        // Nothing to do: the groups still end within 90 days.
+    }
+}
+
 export function stopTracking() {
     queue = []
     pendingSession = null

@@ -87,6 +87,12 @@ function rangeOf(from: string, to: string): Range {
     return { from, to, start: startOfStoreDay(from), end: startOfStoreDay(addDays(to, 1)) }
 }
 
+/** A period's first and last instants (store days), for other server-side reports. */
+export function periodBounds(period: Pick<Period, "from" | "to">): { start: string; end: string } {
+    const r = rangeOf(period.from, period.to)
+    return { start: r.start, end: r.end }
+}
+
 // ------------------------------------------------------------------ reads
 
 /** Read every row a query returns, a page at a time. `make` must build a fresh, ordered query. */

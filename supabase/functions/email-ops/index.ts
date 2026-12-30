@@ -1,4 +1,4 @@
-import { addTagsToContact, createOrUpdateContact } from '../_shared/ghl-client.ts'
+import { addTagsToContact, createOrUpdateContact, removeTagsFromContact } from '../_shared/ghl-client.ts'
 import { createAdminClient } from '../_shared/supabase-client.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 
@@ -74,6 +74,7 @@ Deno.serve(async (req) => {
 
         // 2. Dispatch Tags based on Event
         let tagsToAdd: string[] = []
+        let tagsToRemove: string[] = []
 
         switch (event) {
             case 'ORDER_CONFIRMED':
@@ -84,7 +85,9 @@ Deno.serve(async (req) => {
                 break
             case 'SUBSCRIPTION_CANCELLED':
                 tagsToAdd = ['sub-cancelled']
-                // Potentially remove 'active-subscriber' tag here too if GHL API supports removal easily
+                // A cancelled member is no longer active (fixed 2026-12-30). Rejoining
+                // sends WELCOME_PREMIUM, which adds the tag back.
+                tagsToRemove = ['active-subscriber']
                 break
             case 'USER_BANNED':
                 tagsToAdd = ['user-banned']
@@ -105,8 +108,12 @@ Deno.serve(async (req) => {
             await addTagsToContact(ghlContactId, tagsToAdd)
             console.log(`Tags [${tagsToAdd.join(', ')}] added to GHL contact ${ghlContactId} for event ${event}`)
         }
+        if (tagsToRemove.length > 0) {
+            await removeTagsFromContact(ghlContactId, tagsToRemove)
+            console.log(`Tags [${tagsToRemove.join(', ')}] removed from GHL contact ${ghlContactId} for event ${event}`)
+        }
 
-        return new Response(JSON.stringify({ success: true, event, ghlContactId, tags: tagsToAdd }), {
+        return new Response(JSON.stringify({ success: true, event, ghlContactId, tags: tagsToAdd, removedTags: tagsToRemove }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
