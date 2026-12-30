@@ -1,5 +1,5 @@
 import { stripe } from '../_shared/stripe-client.ts'
-import { createAuthClient } from '../_shared/supabase-client.ts'
+import { createAdminClient, createAuthClient } from '../_shared/supabase-client.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 import { createErrorResponse } from '../_shared/errors.ts'
 import { hasPaidEnrollment, liveClubSubscriptions, type StripeLike } from '../_shared/rejoin.ts'
@@ -56,7 +56,10 @@ Deno.serve(async (req) => {
                 metadata: { supabase_user_id: user.id }
             })
             customerId = customer.id
-            await supabase.from('users').update({ stripe_customer_id: customerId }).eq('id', user.id)
+            // Saved with the server's access: members can't change stripe_customer_id
+            // on their own row (trigger trg_users_guard_protected_columns).
+            const { error: saveError } = await createAdminClient().from('users').update({ stripe_customer_id: customerId }).eq('id', user.id)
+            if (saveError) console.error(`[create-subscription] Couldn't save the Stripe customer for ${user.id}: ${saveError.message}`)
         }
 
         // 2. Never take the $49.99 twice, and never start a second membership.
