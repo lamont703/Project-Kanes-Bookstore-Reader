@@ -14,6 +14,7 @@
 
 import { NextResponse, type NextRequest } from "next/server"
 import { getSearchLog, searchRowsForTraffic } from "@/lib/insights/searches"
+import { emailStatsForExport, getEmailStats } from "@/lib/insights/email-stats"
 
 import { getEffectiveRole } from "@/lib/current-role"
 import { CSV_BOM, reportToCsv } from "@/lib/insights/csv"
@@ -56,12 +57,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         if (searchLog) data = { ...data, searches: searchRowsForTraffic(searchLog), totalSearches: searchLog.total }
     }
 
+    // Email comes from GoHighLevel's stored numbers once there are any (docs/email-numbers-plan.md).
+    let emailLive = false
+    if (def.key === "email") {
+        const stats = await getEmailStats(period)
+        if (stats?.hasAny) {
+            data = emailStatsForExport(stats)
+            emailLive = true
+        }
+    }
+
     // Employees never see revenue (KD, 2026-12-15).
     if (!isAdminRole(role) && def.key === "products") {
         data = { products: insights.products.products.map(({ revenue: _revenue, ...rest }) => rest) }
     }
 
-    const isLive = (insights.liveSections as string[]).includes(def.key)
+    const isLive = emailLive || (insights.liveSections as string[]).includes(def.key)
     const title = `Kane's Komets Insights: ${def.title}${isLive ? "" : " (SAMPLE DATA, not real figures)"}`
     const csv = CSV_BOM + reportToCsv(title, `${period.label} (${period.from} to ${period.to})`, data)
     const filename = `insights-${report}-${period.from}-to-${period.to}.csv`
