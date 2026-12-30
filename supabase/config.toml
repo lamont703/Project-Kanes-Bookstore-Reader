@@ -343,6 +343,10 @@ verify_jwt = false
 [functions.email-ops]
 verify_jwt = false
 
+# Read-only GoHighLevel email totals for Insights; checks its caller itself.
+[functions.email-stats]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
