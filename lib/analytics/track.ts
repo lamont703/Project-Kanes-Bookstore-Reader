@@ -17,6 +17,7 @@ import {
     SESSION_IDLE_MS,
     TRACKING_ENABLED,
     UUID_RE,
+    isUntrackedPath,
     VISITOR_COOKIE,
     VISITOR_MAX_AGE_SECONDS,
     type EventName,
@@ -136,6 +137,7 @@ function listen() {
 export function track(name: EventName, data: { bookId?: string | null; props?: EventProps } = {}) {
     try {
         if (!TRACKING_ENABLED || typeof window === "undefined" || !hasConsent("analytics")) return
+        if (isUntrackedPath(location.pathname)) return
         listen()
         const now = Date.now()
         visitorId()

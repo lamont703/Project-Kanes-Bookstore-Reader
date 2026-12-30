@@ -6,7 +6,7 @@
  *   - Consent comes from the kk_consent cookie, not the request body. No
  *     analytics consent, nothing is written.
  *   - Event names, paths and props are checked against fixed lists; the page
- *     type is worked out here from the path.
+ *     type is worked out here from the path. Admin and preview pages are dropped.
  *   - The account comes from the sign-in cookie, and is attached only when the
  *     visitor also has marketing consent on (decided 2026-12-29). Without it
  *     the events are anonymous and are never linked later.
@@ -25,6 +25,7 @@ import {
     PROP_KEYS,
     TRACKING_ENABLED,
     UUID_RE,
+    isUntrackedPath,
     pageTypeOf,
     type EventName,
 } from "@/lib/analytics/config"
@@ -106,7 +107,7 @@ export async function POST(request: NextRequest) {
             const e = raw as Record<string, unknown>
             const name = e?.name as EventName
             const path = cleanPath(e?.path)
-            if (!EVENT_NAMES.includes(name) || !path) return []
+            if (!EVENT_NAMES.includes(name) || !path || isUntrackedPath(path)) return []
             const at = typeof e.at === "number" && Number.isFinite(e.at) && Math.abs(now - e.at) < 3_600_000 ? e.at : now
             const bookId = typeof e.book_id === "string" && UUID_RE.test(e.book_id) ? e.book_id : null
             return [{ name, at, path, page_type: pageTypeOf(path), book_id: bookId, props: cleanProps(e.props) }]
