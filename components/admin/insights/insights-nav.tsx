@@ -26,7 +26,6 @@ export const INSIGHTS_TABS = [
     { href: "/admin/insights", report: "overview", label: "Overview" },
     { href: "/admin/insights/traffic", report: "traffic", label: "Traffic" },
     { href: "/admin/insights/sales", report: "sales", label: "Sales" },
-    { href: "/admin/insights/profit", report: "profit", label: "Profit" },
     { href: "/admin/insights/book-club", report: "book-club", label: "Book Club" },
     { href: "/admin/insights/products", report: "products", label: "Products" },
     { href: "/admin/insights/inventory", report: "inventory", label: "Inventory" },

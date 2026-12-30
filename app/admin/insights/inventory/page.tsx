@@ -30,7 +30,7 @@ export default async function InsightsInventoryPage({ searchParams }: { searchPa
             <Note>
                 <p>
                     Counts are the stock levels set on each paperback and merchandise item. E-books and Komet cards aren&apos;t stocked, so
-                    they&apos;re not here. Value is at the selling price until product costs are stored, then it can be shown at cost too.
+                    they&apos;re not here. Value is at selling price.
                 </p>
             </Note>
 

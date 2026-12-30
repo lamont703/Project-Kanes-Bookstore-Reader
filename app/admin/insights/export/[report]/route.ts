@@ -25,7 +25,6 @@ const REPORTS = {
     overview: { key: "overview", title: "Overview" },
     traffic: { key: "traffic", title: "Traffic" },
     sales: { key: "sales", title: "Sales" },
-    profit: { key: "profit", title: "Profit" },
     "book-club": { key: "bookClub", title: "Book Club" },
     products: { key: "products", title: "Products" },
     inventory: { key: "inventory", title: "Inventory" },

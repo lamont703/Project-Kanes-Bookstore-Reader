@@ -211,19 +211,9 @@ export interface ProductsReport {
     products: Row[]
 }
 
-export interface ProfitReport {
-    revenue: Kpi
-    cost: Kpi
-    profit: Kpi
-    /** Profit ÷ revenue, as a percentage. */
-    margin: { value: number; previous: number }
-    byLine: Row[]
-    byProduct: Row[]
-}
-
 export interface InventoryReport {
     unitsOnHand: number
-    /** Units on hand × selling price. At cost once product costs are stored. */
+    /** Units on hand × selling price. */
     retailValue: number
     lowStock: number
     slowMoving: number
@@ -297,7 +287,6 @@ export interface Insights {
     overview: OverviewReport
     traffic: TrafficReport
     sales: SalesReport
-    profit: ProfitReport
     products: ProductsReport
     inventory: InventoryReport
     dealers: DealersReport
