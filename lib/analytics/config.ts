@@ -37,6 +37,11 @@ export const VISITOR_MAX_AGE_SECONDS = 60 * 60 * 24 * 180
 
 export const MAX_EVENTS_PER_BATCH = 50
 
+/** Admin pages are staff at work, not customers browsing: never recorded. */
+export function isUntrackedPath(path: string): boolean {
+    return path === "/admin" || path.startsWith("/admin/")
+}
+
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** What kind of page a path is. Decided on the server too, so the browser's word is never taken for it. */
