@@ -4,6 +4,8 @@ import { getEffectiveRole } from "@/lib/current-role"
 import { formatCurrency, formatNumber } from "@/lib/insights/format"
 import { getInsights, parsePeriod, type Column, type PeriodParams } from "@/lib/insights"
 import { isAdminRole } from "@/lib/roles"
+import { liveSectionsForViewer } from "@/lib/insights"
+import { LookVsSellSection } from "@/components/admin/insights/interest-sections"
 
 const PRODUCT_COLUMNS: Column[] = [
     { key: "product", label: "Product" },
@@ -24,7 +26,7 @@ const PRODUCT_COLUMNS: Column[] = [
  */
 export default async function InsightsProductsPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
     const period = parsePeriod(await searchParams)
-    const [{ products, traffic }, role] = await Promise.all([getInsights(period), getEffectiveRole()])
+    const [{ products, traffic }, role, live] = await Promise.all([getInsights(period), getEffectiveRole(), liveSectionsForViewer()])
     const showRevenue = isAdminRole(role)
     const columns = showRevenue ? PRODUCT_COLUMNS : PRODUCT_COLUMNS.filter((c) => c.key !== "revenue")
     const rows = showRevenue ? products.products : products.products.map(({ revenue: _revenue, ...rest }) => rest)
@@ -95,6 +97,9 @@ export default async function InsightsProductsPage({ searchParams }: { searchPar
                     />
                 </Panel>
             </Section>
+
+            {/* Admins only: it uses tracked browsing and revenue. */}
+            {showRevenue && <LookVsSellSection period={period} withTracking={live.includes("products")} />}
         </div>
     )
 }

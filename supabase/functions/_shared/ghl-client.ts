@@ -164,3 +164,17 @@ export const addTagsToContact = async (contactId: string, tags: string[]) => {
         body: JSON.stringify({ tags }),
     })
 }
+
+export const removeTagsFromContact = async (contactId: string, tags: string[]) => {
+    return ghlRequest(`/contacts/${contactId}/tags`, {
+        method: 'DELETE',
+        body: JSON.stringify({ tags }),
+    })
+}
+
+/** The contact's current tags, as GoHighLevel holds them. */
+export const getContactTags = async (contactId: string): Promise<string[]> => {
+    const response = await ghlRequest(`/contacts/${contactId}`, { method: 'GET' })
+    const tags = response?.contact?.tags
+    return Array.isArray(tags) ? tags.filter((t: unknown): t is string => typeof t === 'string') : []
+}
