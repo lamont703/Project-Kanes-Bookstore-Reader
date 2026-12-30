@@ -1,4 +1,4 @@
-import { addTagsToContact, createOrUpdateContact, removeTagsFromContact } from '../_shared/ghl-client.ts'
+import { addTagsToContact, createOrUpdateContact, getContactTags, removeTagsFromContact } from '../_shared/ghl-client.ts'
 import { createAdminClient } from '../_shared/supabase-client.ts'
 import { corsHeaders } from '../_shared/cors.ts'
 
@@ -113,7 +113,16 @@ Deno.serve(async (req) => {
             console.log(`Tags [${tagsToRemove.join(', ')}] removed from GHL contact ${ghlContactId} for event ${event}`)
         }
 
-        return new Response(JSON.stringify({ success: true, event, ghlContactId, tags: tagsToAdd, removedTags: tagsToRemove }), {
+        // Read the tags back, so a caller (the Stripe webhook) can tell whether
+        // they actually landed. GoHighLevel stores tags lower-cased.
+        let missingTags: string[] = []
+        if (tagsToAdd.length > 0) {
+            const now = new Set((await getContactTags(ghlContactId)).map((t) => t.toLowerCase()))
+            missingTags = tagsToAdd.filter((t) => !now.has(t.toLowerCase()))
+            if (missingTags.length) console.error(`Tags missing after adding for event ${event}: [${missingTags.join(', ')}]`)
+        }
+
+        return new Response(JSON.stringify({ success: true, event, ghlContactId, tags: tagsToAdd, removedTags: tagsToRemove, verified: missingTags.length === 0, missingTags }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })

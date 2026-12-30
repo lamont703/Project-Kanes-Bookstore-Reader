@@ -110,12 +110,29 @@ export const createOrUpdateContact = async (contact: GHLContact) => {
         targetContactId = emailMatch.id
     }
 
+    /**
+     * Update an existing contact WITHOUT a tag list, then add the tags.
+     *
+     * GoHighLevel's contact update replaces the contact's whole tag list with
+     * whatever is sent ("`tags` replaces all of the contact's tags"). Every
+     * account change on the site runs ghl-sync, which used to send
+     * tags: ['app-user'], so it wiped order-confirmed, order-id-…,
+     * active-subscriber and every other tag (found 2026-12-30: a Dec 18
+     * order lost its tags this way). Tags on an existing
+     * contact are now only ever added, with POST /contacts/{id}/tags.
+     */
+    const saveExisting = async (id: string, data: GHLContact) => {
+        const { tags, ...fields } = data
+        console.log(`[ghl-client] Updating existing contact: ${id}`)
+        const result = await updateContact(id, fields as GHLContact)
+        if (tags?.length) await addTagsToContact(id, tags)
+        return { contact: result.contact || result }
+    }
+
     const performSave = async (id?: string) => {
         try {
             if (id) {
-                console.log(`[ghl-client] Updating existing contact: ${id}`)
-                const result = await updateContact(id, sanitizedData)
-                return { contact: result.contact || result }
+                return await saveExisting(id, sanitizedData)
             } else {
                 console.log(`[ghl-client] Creating new contact for: ${contact.email}`)
                 return await ghlRequest('/contacts/', {
@@ -135,8 +152,7 @@ export const createOrUpdateContact = async (contact: GHLContact) => {
                         if (!id && json.meta?.contactId) {
                             const newSanatized = { ...sanitizedData }
                             if (json.meta.matchingField) delete (newSanatized as any)[json.meta.matchingField]
-                            const retryResult = await updateContact(json.meta.contactId, newSanatized)
-                            return { contact: retryResult.contact || retryResult }
+                            return await saveExisting(json.meta.contactId, newSanatized)
                         }
                     }
                 } catch (e) {
