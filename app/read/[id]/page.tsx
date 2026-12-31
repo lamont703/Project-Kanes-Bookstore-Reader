@@ -94,6 +94,38 @@ export default function ReadPage() {
   const [highlights, setHighlights] = useState<Highlight[]>([])
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [bookIllustrations, setBookIllustrations] = useState<any[]>([])
+  const [linksExpireAt, setLinksExpireAt] = useState<number | null>(null)
+  const renewingRef = useRef(false)
+
+  // Swap in fresh page and illustration links, keeping the reader where it is.
+  const renewLinks = useCallback(async () => {
+    if (renewingRef.current) return
+    renewingRef.current = true
+    try {
+      const res = await fetch(`/api/read/${bookId}`, { cache: "no-store" })
+      if (!res.ok) return
+      const body = await res.json()
+      const fresh = new Map<string, BookPage>((body.pages ?? []).map((p: BookPage) => [p.id, p]))
+      setPages((prev) => prev.map((p) => {
+        const f = fresh.get(p.id)
+        return f ? { ...p, page_image_url: f.page_image_url, content: f.content } : p
+      }))
+      setBookIllustrations(body.illustrations ?? [])
+      setLinksExpireAt(body.expiresAt)
+    } catch {
+      // Try again on the next broken image.
+    } finally {
+      renewingRef.current = false
+    }
+  }, [bookId])
+
+  // Renew five minutes before the links run out, for long reading sessions.
+  useEffect(() => {
+    if (!linksExpireAt) return
+    const wait = Math.max(30_000, linksExpireAt - Date.now() - 5 * 60_000)
+    const t = setTimeout(renewLinks, wait)
+    return () => clearTimeout(t)
+  }, [linksExpireAt, renewLinks])
 
   // UI state
   const [showBookmarkDialog, setShowBookmarkDialog] = useState(false)
@@ -110,43 +142,24 @@ export default function ReadPage() {
       setError(null)
 
       try {
-        // Fetch book metadata
-        const { data: book, error: bookErr } = await supabase
-          .from("books")
-          .select("id, title, author, book_file_url")
-          .eq("id", bookId)
-          .eq("product_type", "book")
-          // A retired book stops opening in the reader too.
-          .is("deleted_at", null)
-          .single()
+        // Pages, illustrations and their links come from the server, which checks
+        // that this person may read the book (lib/reading/rules.ts). The links
+        // stop working after an hour; renewLinks() replaces them before then.
+        const res = await fetch(`/api/read/${bookId}`, { cache: "no-store" })
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(body.error || "Failed to load book")
 
-        if (bookErr) throw new Error("Book not found")
-        setBookMeta(book)
+        setBookMeta(body.book)
+        setIsPdf(!!body.book.isPdf)
+        setLinksExpireAt(body.expiresAt)
 
-        const fileIsPdf = book.book_file_url?.toLowerCase().endsWith(".pdf")
-        setIsPdf(!!fileIsPdf)
-
-        // Fetch all pages ordered by page_number
-        const { data: pageData, error: pageErr } = await supabase
-          .from("book_pages")
-          .select("*")
-          .eq("book_id", bookId)
-          .order("page_number", { ascending: true })
-
-        if (pageErr) throw pageErr
-        if (!pageData || pageData.length === 0) {
+        const pageData: BookPage[] = body.pages ?? []
+        if (pageData.length === 0) {
           throw new Error("No pages available for this book")
         }
 
         setPages(pageData)
-
-        // Fetch book illustrations
-        const { data: illustData } = await supabase
-          .from("book_illustrations")
-          .select("*")
-          .eq("book_id", bookId)
-
-        if (illustData) setBookIllustrations(illustData)
+        setBookIllustrations(body.illustrations ?? [])
 
         // Fetch user progress
         if (viewingAs) {
@@ -567,6 +580,7 @@ export default function ReadPage() {
                             height={1100}
                             className="w-full h-auto"
                             unoptimized
+                            onError={renewLinks}
                             priority={page.page_number === pages[currentPageIndex].page_number}
                           />
                         </Card>
@@ -597,7 +611,7 @@ export default function ReadPage() {
                                 const illust = bookIllustrations.find(img => img.page_number === currentPage.page_number && img.position_index === block.imageIndex);
                                 if (illust) return (
                                   <div key={idx} className="my-0 flex justify-center">
-                                    <Image src={illust.image_url} alt="ill" width={600} height={400} className="rounded-lg shadow-lg" unoptimized />
+                                    <Image src={illust.image_url} alt="ill" width={600} height={400} className="rounded-lg shadow-lg" unoptimized onError={renewLinks} />
                                   </div>
                                 );
                               }
@@ -618,6 +632,7 @@ export default function ReadPage() {
                               <div key={i} className="my-0 flex justify-center group relative">
                                 <img
                                   src={url}
+                                  onError={renewLinks}
                                   alt="Illustration"
                                   className="rounded-lg shadow-2xl max-w-full h-auto border border-white/10 hover:scale-[1.02] transition-transform duration-300"
                                 />
