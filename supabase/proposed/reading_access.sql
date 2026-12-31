@@ -1,5 +1,6 @@
 -- Security item 2 (Dec 30 review): anyone can read every published book.
--- NOT RUN. Each step needs its own yes, and both run only AFTER the reader code
+-- Step 1 RAN on production 2026-12-30 (migration 20261231000005_reading_access_rules).
+-- Step 2 NOT RUN. Each step needs its own yes, and both run only AFTER the reader code
 -- (commit on staging: /api/read/[id]) is merged to main and live on Vercel.
 -- Run each step on its own, in its own transaction. Undo: reading_access_undo.sql.
 
