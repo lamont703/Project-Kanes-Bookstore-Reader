@@ -5,7 +5,7 @@
  * Employees add, edit and publish books and merchandise; they delete nothing,
  * and they never see orders, customers, discussions, events, the book club or
  * site pages. In Insights they see the two catalog reports only — product
- * performance and inventory — never revenue, profit, commissions or customers
+ * performance and inventory — never revenue, commissions or customers
  * (KD, 2026-12-15).
  *
  * The database is the real gate — see migration 20260826000001, where DELETE is

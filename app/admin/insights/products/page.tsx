@@ -21,7 +21,7 @@ const PRODUCT_COLUMNS: Column[] = [
 
 /**
  * Product performance. One of the two reports employees may open (with
- * Inventory), so for them it leaves out revenue: KD keeps revenue, profit and
+ * Inventory), so for them it leaves out revenue: KD keeps revenue and
  * commissions to admins. They still see views, carts, sales in units and
  * conversion, which is what catalog work needs.
  */

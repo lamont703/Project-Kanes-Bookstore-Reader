@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getViewerContext } from "@/lib/view-as/server"
+import { loadReadingFacts } from "@/lib/reading/server"
+import { readingAccess } from "@/lib/reading/rules"
 
 /**
  * The reader's per-user state for the member an admin is currently viewing as.
@@ -22,18 +24,19 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: "bookId is required" }, { status: 400 })
     }
 
-    const [libraryRes, progressRes, bookmarksRes, highlightsRes] = await Promise.all([
-        db.from("user_library").select("id").eq("user_id", userId).eq("book_id", bookId).maybeSingle(),
+    const [facts, progressRes, bookmarksRes, highlightsRes] = await Promise.all([
+        loadReadingFacts(db, userId, bookId),
         db.from("reading_progress").select("current_page").eq("user_id", userId).eq("book_id", bookId).maybeSingle(),
         db.from("bookmarks").select("*").eq("user_id", userId).eq("book_id", bookId),
         db.from("highlights").select("*").eq("user_id", userId).eq("book_id", bookId),
     ])
 
     return NextResponse.json({
-        // The reader is gated on user_library by RLS. The service-role client
-        // used here is not, so ownership is reported explicitly and the reader
-        // reproduces the refusal the member would have hit.
-        owned: !!libraryRes.data,
+        // Whether the member may read it, by the reader's own rule
+        // (lib/reading/rules.ts: library, or a Book Club selection for members).
+        // The admin viewing may read anything, so the reader reproduces the
+        // refusal the member would have hit.
+        owned: readingAccess(facts) !== null,
         progress: progressRes.data ?? null,
         bookmarks: bookmarksRes.data ?? [],
         highlights: highlightsRes.data ?? [],

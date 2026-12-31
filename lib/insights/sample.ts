@@ -27,7 +27,6 @@ import type {
     OverviewReport,
     Period,
     ProductsReport,
-    ProfitReport,
     ReadingReport,
     Row,
     SalesReport,
@@ -546,59 +545,6 @@ function customers(today: string, rand: () => number): CustomersReport {
     }
 }
 
-function profit(cur: DailyPoint[], prev: DailyPoint[], sales: SalesReport, products: ProductsReport): ProfitReport {
-    // Sample cost as a share of each line's revenue. Real costs need a cost per
-    // product, which the catalog doesn't store yet.
-    const costShare: Record<string, number> = {
-        "Physical books": 0.46,
-        "E-books": 0.12,
-        "More Funk merchandise": 0.52,
-        "Book Club memberships": 0.31,
-    }
-    const byLine = sales.revenueByLine.map((r) => {
-        const revenue = Number(r.revenue)
-        const cost = round(revenue * costShare[String(r.line)], 2)
-        return { line: r.line, revenue, cost, profit: round(revenue - cost, 2), margin: round(((revenue - cost) / Math.max(1, revenue)) * 100, 1) }
-    })
-    const blended = sum(byLine.map((r) => r.cost)) / Math.max(1, sum(byLine.map((r) => r.revenue)))
-    const rev = cur.map((d) => d.revenue)
-    const prevRev = prev.map((d) => d.revenue)
-    // Last period's margin a little lower, so the comparison has something to say.
-    const prevBlended = blended + 0.02
-    const revenue = kpi(rev, prevRev)
-    const cost = kpi(rev.map((v) => v * blended), prevRev.map((v) => v * prevBlended))
-    const profitKpi = kpi(rev.map((v) => v * (1 - blended)), prevRev.map((v) => v * (1 - prevBlended)))
-    const unitCost = (type: string, price: number) => round(price * (type === "Book" ? 0.44 : 0.5), 2)
-    const byProduct = products.products.map((p) => {
-        const revenueP = Number(p.revenue)
-        const sold = Number(p.purchases)
-        const price = sold ? revenueP / sold : 0
-        const c = round(sold * unitCost(String(p.type), price), 2)
-        return {
-            product: p.product,
-            type: p.type,
-            category: p.category,
-            sold,
-            revenue: revenueP,
-            unitCost: unitCost(String(p.type), price),
-            cost: c,
-            profit: round(revenueP - c, 2),
-            margin: revenueP ? round(((revenueP - c) / revenueP) * 100, 1) : 0,
-        }
-    })
-    return {
-        revenue,
-        cost,
-        profit: profitKpi,
-        margin: {
-            value: round((profitKpi.value / Math.max(1, revenue.value)) * 100, 1),
-            previous: round((profitKpi.previous / Math.max(1, revenue.previous)) * 100, 1),
-        },
-        byLine,
-        byProduct,
-    }
-}
-
 function inventory(period: Period, products: ProductsReport): InventoryReport {
     // Stock levels don't depend on the period, so they get their own fixed seed.
     const stockRand = rng(4242)
@@ -757,7 +703,6 @@ export function sampleInsights(period: Period, now = new Date()): Insights {
         overview: overview(cur, prev, rand),
         traffic: trafficReport,
         sales: salesReport,
-        profit: profit(cur, prev, salesReport, productsReport),
         products: productsReport,
         inventory: inventory(period, productsReport),
         dealers: dealers(salesReport, rand),
